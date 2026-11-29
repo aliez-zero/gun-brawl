@@ -13,6 +13,8 @@ try {
   await page.goto(`${baseURL}/weapon-visual-check`);
   const info = await page.evaluate(async () => {
     const { createWeaponArtCanvas, WEAPON_ART, weaponDisplayScale } = await import('/src/presentation/WeaponArt.ts');
+    const { createBombArtCanvas, BOMB_ART } = await import('/src/presentation/BombArt.ts');
+    const { BOMB } = await import('/src/game/core/constants.ts');
     const { ARMORY_WEAPONS, getWeapon, weaponBurstImpulse, weaponSustainedImpulse } = await import('/src/content/weapons.ts');
     const roster = [...ARMORY_WEAPONS, getWeapon('gatling'), getWeapon('cannon')];
     const body = document.body;
@@ -52,6 +54,37 @@ try {
       grid.append(card);
       sizes.push({ id: weapon.id, width: Number((art.width * scale).toFixed(1)), height: Number((art.height * scale).toFixed(1)) });
     }
+    // 20th card: normal & urgent grenade model comparison
+    const bombCard = document.createElement('div');
+    bombCard.style.cssText = 'background:#243038;border:1px solid #3b4a54;padding:8px';
+    const bLive = document.createElement('canvas');
+    bLive.width = 300; bLive.height = 58;
+    const blc = bLive.getContext('2d');
+    const bGrad = blc.createLinearGradient(0, 0, 0, 58);
+    bGrad.addColorStop(0, '#3c4a5c'); bGrad.addColorStop(1, '#232b38');
+    blc.fillStyle = bGrad; blc.fillRect(0, 0, 300, 58);
+    const bombNormal = createBombArtCanvas(false);
+    const bombUrgent = createBombArtCanvas(true);
+    const bs = BOMB_ART.displayScale;
+    blc.imageSmoothingQuality = 'high';
+    blc.drawImage(bombNormal, 48, (58 - bombNormal.height * bs) / 2, bombNormal.width * bs, bombNormal.height * bs);
+    blc.drawImage(bombUrgent, 130, (58 - bombUrgent.height * bs) / 2, bombUrgent.width * bs, bombUrgent.height * bs);
+    const bZoom = document.createElement('canvas');
+    bZoom.width = 300; bZoom.height = 96;
+    const bzc = bZoom.getContext('2d');
+    bzc.fillStyle = '#1a232b'; bzc.fillRect(0, 0, 300, 96);
+    const bzs = 92 / bombNormal.height;
+    bzc.imageSmoothingQuality = 'high';
+    bzc.drawImage(bombNormal, 44, 2, bombNormal.width * bzs, bombNormal.height * bzs);
+    bzc.drawImage(bombUrgent, 164, 2, bombUrgent.width * bzs, bombUrgent.height * bzs);
+    const bTitle = document.createElement('div');
+    bTitle.textContent = '战术破片炸弹 · bomb (常态 / 临爆)';
+    bTitle.style.cssText = 'font-size:13px;margin:2px 0 4px';
+    const bStats = document.createElement('div');
+    bStats.textContent = `爆心 ${BOMB.centerImpulse} · 边缘 ${BOMB.edgeImpulse} · 半径 ${BOMB.radius}px · 引信 ${BOMB.fuse}s`;
+    bStats.style.cssText = 'font-size:10px;color:#9fb3b8;margin-top:3px';
+    bombCard.append(bTitle, bLive, bZoom, bStats);
+    grid.append(bombCard);
     return { sizes, art: { width: WEAPON_ART.width, height: WEAPON_ART.height } };
   });
   await page.screenshot({ path: out, fullPage: true });

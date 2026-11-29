@@ -303,4 +303,35 @@ describe('T02 bomb runtime', () => {
     expect(overtime.state.overtime).toBe(true);
     expect(overtime.state.bombs).toHaveLength(0);
   });
+
+  it('launches a nearby victim past half a screen and still disrupts at the blast edge', () => {
+    const wideMap: MapDefinition = {
+      id: 'wide-bomb', name: 'wide-bomb', width: 3000, height: 700,
+      spawns: [{ x: 400, y: 500 }, { x: 1200, y: 500 }],
+      bounds: { left: -500, right: 3500, top: -500, bottom: 900 },
+      platforms: [{ id: 'floor', x: 0, y: 500, width: 3000, height: 40, kind: 'solid' }],
+    };
+
+    const runBlast = (offsetX: number): number => {
+      const simulation = active(wideMap);
+      const [p1, p2] = simulation.state.actors;
+      p1!.position = { x: 200, y: 500 };
+      p2!.position = { x: 1200, y: 500 };
+      p1!.previous = { ...p1!.position };
+      p2!.previous = { ...p2!.position };
+      addBomb(simulation, 'p1', 1200 - offsetX, 500 - ACTOR_HEIGHT / 2);
+      const startX = p2!.position.x;
+      let maxPush = 0;
+      for (let frame = 0; frame < 150; frame++) {
+        simulation.step(FIXED_STEP, new Map());
+        maxPush = Math.max(maxPush, p2!.position.x - startX);
+      }
+      return maxPush;
+    };
+
+    // Near-center detonation is a real ring-out threat (> 640 px half-screen).
+    expect(runBlast(16)).toBeGreaterThan(640);
+    // Edge detonation still shoves the target meaningfully instead of tickling them.
+    expect(runBlast(BOMB.radius - 10)).toBeGreaterThan(220);
+  });
 });

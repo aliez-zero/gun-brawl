@@ -1,37 +1,62 @@
 import Phaser from 'phaser';
+import { BOMB } from '../game/core/constants';
 import type { BattleEvent, MatchState, WeaponId } from '../game/core/types';
+import { BOMB_ART, bombArtKey, createBombArtCanvas } from './BombArt';
 import { createWeaponIconCanvas, weaponAccentColor, weaponIconKey } from './WeaponArt';
 
 const accentOf = (id: WeaponId): number => Number.parseInt(weaponAccentColor(id).slice(1), 16);
 
-interface Burst { x: number; y: number; radius: number; age: number }
+interface Burst {
+  x: number;
+  y: number;
+  radius: number;
+  age: number;
+  source: 'bomb' | 'rocket';
+  seed: number;
+}
 
 /**
- * T10 field layer for boxes and bombs. It lives outside ArenaRenderer so the
- * parallel map session can keep owning terrain rendering.
+ * T10 field layer for boxes, detailed rotating grenades, and layered explosions.
+ * Lives outside ArenaRenderer so map rendering stays cleanly separated.
  */
 export class FieldLayer {
   private readonly graphics: Phaser.GameObjects.Graphics;
+  private readonly fxGraphics: Phaser.GameObjects.Graphics;
   private readonly icons = new Map<number, Phaser.GameObjects.Image>();
+  private readonly bombSprites = new Map<number, Phaser.GameObjects.Image>();
+  private readonly bombAngles = new Map<number, number>();
   private readonly ownedTextures = new Set<string>();
   private bursts: Burst[] = [];
   private clock = 0;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.graphics = scene.add.graphics().setDepth(4.1);
+    this.fxGraphics = scene.add.graphics().setDepth(4.35);
   }
 
   handle(events: readonly BattleEvent[]): void {
     for (const event of events) {
-      if (event.type === 'explosion') this.bursts.push({ x: event.position.x, y: event.position.y, radius: event.radius, age: 0 });
+      if (event.type === 'explosion') {
+        this.bursts.push({
+          x: event.position.x,
+          y: event.position.y,
+          radius: event.radius,
+          age: 0,
+          source: event.source,
+          seed: Math.abs(Math.sin(event.position.x * 12.9898 + event.position.y * 78.233)) * 100,
+        });
+      }
     }
   }
 
   draw(state: Readonly<MatchState> | null, alpha: number, dt: number): void {
     this.clock += dt;
     this.graphics.clear();
+    this.fxGraphics.clear();
     if (!state) {
       for (const icon of this.icons.values()) icon.setVisible(false);
+      for (const sprite of this.bombSprites.values()) sprite.setVisible(false);
+      this.bombAngles.clear();
       this.bursts = [];
       return;
     }
@@ -80,54 +105,161 @@ export class FieldLayer {
     }
     for (const [id, icon] of this.icons) if (!visibleIcons.has(id)) icon.setVisible(false);
 
+    const visibleBombs = new Set<number>();
+    const normalKey = this.ensureBombTexture(false);
+    const urgentKey = this.ensureBombTexture(true);
+
     for (const bomb of state.bombs) {
+      visibleBombs.add(bomb.id);
       const x = interpolate ? Phaser.Math.Linear(bomb.previous.x, bomb.position.x, alpha) : bomb.position.x;
       const y = interpolate ? Phaser.Math.Linear(bomb.previous.y, bomb.position.y, alpha) : bomb.position.y;
-      const urgent = bomb.fuseRemaining < 0.75;
-      const blink = urgent ? 0.55 + 0.45 * Math.sin(this.clock * 24) : 1;
-      this.graphics.fillStyle(0x000000, 0.25);
-      this.graphics.fillEllipse(x, y + 12, 22, 6);
-      this.graphics.fillStyle(0x26333a, 1);
-      this.graphics.lineStyle(2, urgent ? 0xe05a4f : 0xf2c94c, blink);
-      this.graphics.fillCircle(x, y, 11);
-      this.graphics.strokeCircle(x, y, 11);
-      this.graphics.fillStyle(0x6b7a80, 0.85);
-      this.graphics.fillCircle(x - 3, y - 4, 3);
-      this.graphics.lineStyle(1, 0xf2c94c, 0.8);
-      this.graphics.lineBetween(x - 7, y + 2, x + 7, y + 2);
-      this.graphics.lineStyle(2, 0xd8c28a, 0.9);
+      const ratio = Phaser.Math.Clamp(bomb.fuseRemaining / Math.max(0.01, BOMB.fuse), 0, 1);
+      const urgent = bomb.fuseRemaining < 0.55;
+      const critical = bomb.fuseRemaining < 0.28;
+      const pulseSpeed = critical ? 36 : urgent ? 22 : 12;
+      const pulse = 0.5 + 0.5 * Math.sin(this.clock * pulseSpeed + bomb.id);
+
+      // Integrate natural spin from horizontal travel speed while playing.
+      let angle = this.bombAngles.get(bomb.id) ?? 0;
+      if (interpolate) {
+        const spin = Math.abs(bomb.velocity.x) > 12 ? bomb.velocity.x * 0.022 : 0;
+        angle += spin * dt;
+        this.bombAngles.set(bomb.id, angle);
+      }
+
+      // Subtle blast-radius warning halo during the final 0.65 s so the 215 px threat reads clearly.
+      if (bomb.fuseRemaining < 0.65) {
+        const warnT = 1 - bomb.fuseRemaining / 0.65;
+        const ringColor = critical ? 0xff4c4c : 0xffaa44;
+        this.graphics.lineStyle(1.5, ringColor, (0.14 + 0.22 * pulse) * warnT);
+        this.graphics.strokeCircle(x, y, BOMB.radius * (0.28 + 0.72 * warnT));
+        this.graphics.fillStyle(ringColor, 0.04 * warnT);
+        this.graphics.fillCircle(x, y, BOMB.radius * 0.45 * warnT);
+      }
+
+      // Ground contact shadow + outer countdown progress ring around the grenade body
+      this.graphics.fillStyle(0x060c11, 0.34);
+      this.graphics.fillEllipse(x, y + 13, 24, 6.5);
+
+      const ringRadius = 15.5 + (critical ? pulse * 2.2 : 0);
+      const ringColor = critical ? 0xff4646 : urgent ? 0xff8d3b : 0xf6cf56;
+      this.graphics.lineStyle(2.2, 0x0b1319, 0.55);
+      this.graphics.strokeCircle(x, y, ringRadius);
+      this.graphics.lineStyle(2.4, ringColor, 0.85 + 0.15 * pulse);
       this.graphics.beginPath();
-      this.graphics.moveTo(x + 3, y - 10);
-      this.graphics.lineTo(x + 9, y - 16);
-      this.graphics.lineTo(x + 5, y - 20);
+      this.graphics.arc(x, y, ringRadius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio, false);
       this.graphics.strokePath();
-      this.graphics.fillStyle(urgent ? 0xffd166 : 0xe05a4f, blink);
-      this.graphics.fillCircle(x + 5, y - 20, urgent ? 3.2 : 2.2);
+
+      // Detailed 3x supersampled grenade sprite
+      let sprite = this.bombSprites.get(bomb.id);
+      if (!sprite) {
+        sprite = this.scene.add.image(x, y, normalKey)
+          .setOrigin(BOMB_ART.centerX / BOMB_ART.width, BOMB_ART.centerY / BOMB_ART.height)
+          .setDepth(4.28);
+        this.bombSprites.set(bomb.id, sprite);
+      }
+      const scalePulse = critical ? 1 + 0.08 * pulse : 1;
+      sprite
+        .setTexture(urgent && pulse > 0.45 ? urgentKey : normalKey)
+        .setPosition(x, y)
+        .setRotation(angle)
+        .setScale(BOMB_ART.displayScale * scalePulse)
+        .setVisible(true);
+
+      // Live fuse burning sparks aligned to the rotated fuse tip
+      const scaleWorld = BOMB_ART.displayScale * 3;
+      const fx = BOMB_ART.fuseTipX * scaleWorld;
+      const fy = BOMB_ART.fuseTipY * scaleWorld;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const tipX = x + fx * cos - fy * sin;
+      const tipY = y + fx * sin + fy * cos;
+
+      const sparkSize = (critical ? 6.5 : urgent ? 5.0 : 3.8) + pulse * 2.2;
+      this.fxGraphics.fillStyle(0xff9933, 0.35 + 0.25 * pulse);
+      this.fxGraphics.fillCircle(tipX, tipY, sparkSize * 1.45);
+      this.fxGraphics.lineStyle(1.6, 0xffe484, 0.95);
+      for (let ray = 0; ray < 4; ray++) {
+        const a = this.clock * 14 + ray * (Math.PI / 2);
+        const len = sparkSize * (ray % 2 === 0 ? 1.15 : 0.78);
+        this.fxGraphics.lineBetween(
+          tipX - Math.cos(a) * len,
+          tipY - Math.sin(a) * len,
+          tipX + Math.cos(a) * len,
+          tipY + Math.sin(a) * len,
+        );
+      }
+      this.fxGraphics.fillStyle(0xffffff, 0.98);
+      this.fxGraphics.fillCircle(tipX, tipY, critical ? 2.6 : 1.9);
+    }
+    for (const [id, sprite] of this.bombSprites) {
+      if (!visibleBombs.has(id)) {
+        sprite.setVisible(false);
+        this.bombAngles.delete(id);
+      }
     }
 
+    // Multi-layered shockwave & shrapnel burst rendering
+    const maxAge = 0.46;
     for (const burst of this.bursts) {
       burst.age += dt;
-      const t = Math.min(1, burst.age / 0.36);
-      const radius = burst.radius * (0.35 + 0.65 * t);
-      this.graphics.lineStyle(4 * (1 - t) + 1, 0xffd166, 0.85 * (1 - t));
-      this.graphics.strokeCircle(burst.x, burst.y, radius);
-      this.graphics.fillStyle(0xf2c94c, 0.14 * (1 - t));
-      this.graphics.fillCircle(burst.x, burst.y, radius * 0.8);
+      const t = Math.min(1, burst.age / maxAge);
+      const easeOut = 1 - (1 - t) * (1 - t);
+      const outerR = burst.radius * (0.28 + 0.72 * easeOut);
+
+      // 1. Expanding fiery core & white flash in the first 35% of the blast
+      if (t < 0.45) {
+        const coreT = t / 0.45;
+        this.fxGraphics.fillStyle(0xff7722, 0.34 * (1 - coreT));
+        this.fxGraphics.fillCircle(burst.x, burst.y, burst.radius * (0.24 + 0.56 * coreT));
+        this.fxGraphics.fillStyle(0xfff5d6, 0.65 * (1 - coreT) * (1 - coreT));
+        this.fxGraphics.fillCircle(burst.x, burst.y, burst.radius * (0.16 + 0.28 * coreT));
+      }
+
+      // 2. Primary crisp pressure shockwave ring matching true explosion radius
+      const waveColor = burst.source === 'bomb' ? 0xffb347 : 0xff7840;
+      this.fxGraphics.lineStyle(5.5 * (1 - t) + 1.2, waveColor, 0.92 * (1 - t));
+      this.fxGraphics.strokeCircle(burst.x, burst.y, outerR);
+      this.fxGraphics.lineStyle(2.2 * (1 - t) + 0.6, 0xfff0b3, 0.75 * (1 - t));
+      this.fxGraphics.strokeCircle(burst.x, burst.y, outerR * 0.76);
+
+      // 3. Flying shrapnel / ember streaks radiating from detonation core
+      const sparks = 10;
+      for (let i = 0; i < sparks; i++) {
+        const a = (i / sparks) * Math.PI * 2 + burst.seed + (i % 2) * 0.14;
+        const speedFactor = 0.72 + ((i * 37) % 10) * 0.04;
+        const head = burst.radius * easeOut * speedFactor;
+        const tail = Math.max(0, head - 22 * (1 - t * 0.6));
+        this.fxGraphics.lineStyle(2.2 * (1 - t) + 0.8, i % 2 === 0 ? 0xffe07d : 0xff6b35, (1 - t) * 0.9);
+        this.fxGraphics.lineBetween(
+          burst.x + Math.cos(a) * tail,
+          burst.y + Math.sin(a) * tail,
+          burst.x + Math.cos(a) * head,
+          burst.y + Math.sin(a) * head,
+        );
+      }
     }
-    this.bursts = this.bursts.filter((burst) => burst.age < 0.36);
+    this.bursts = this.bursts.filter((burst) => burst.age < maxAge);
   }
 
   reset(): void {
     this.graphics.clear();
+    this.fxGraphics.clear();
     for (const icon of this.icons.values()) icon.setVisible(false);
+    for (const sprite of this.bombSprites.values()) sprite.setVisible(false);
+    this.bombAngles.clear();
     this.bursts = [];
     this.clock = 0;
   }
 
   destroy(): void {
     this.graphics.destroy();
+    this.fxGraphics.destroy();
     for (const icon of this.icons.values()) icon.destroy();
+    for (const sprite of this.bombSprites.values()) sprite.destroy();
     this.icons.clear();
+    this.bombSprites.clear();
+    this.bombAngles.clear();
     for (const key of this.ownedTextures) if (this.scene.textures.exists(key)) this.scene.textures.remove(key);
     this.ownedTextures.clear();
   }
@@ -136,6 +268,15 @@ export class FieldLayer {
     const key = weaponIconKey(id);
     if (!this.scene.textures.exists(key)) {
       this.scene.textures.addCanvas(key, createWeaponIconCanvas(id));
+      this.ownedTextures.add(key);
+    }
+    return key;
+  }
+
+  private ensureBombTexture(urgent: boolean): string {
+    const key = bombArtKey(urgent);
+    if (!this.scene.textures.exists(key)) {
+      this.scene.textures.addCanvas(key, createBombArtCanvas(urgent));
       this.ownedTextures.add(key);
     }
     return key;

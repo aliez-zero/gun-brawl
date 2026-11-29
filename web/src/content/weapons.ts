@@ -18,8 +18,8 @@ const DEG = Math.PI / 180;
  *   shotgun     245–370 px       close range only; falls out of its own range
  *   sniper      487–614 px       1.6–1.8 s   (launch, slow follow-up)
  *   rocket      600–700 px       burst tool; 3–4 rounds, 2.8–3.0 s reloads
- *   minigun      39 px           ~1.1 s      (suppression, 200-round belt)
- *   cannon     1200 px           one shot    (3 rounds, 2.4 s cadence)
+ *   minigun     134 px           ~0.6 s      (ultimate suppression, 300-round belt, 1350 cap)
+ *   cannon     1470 px           one shot    (9 rounds, 3-round mag, 1.35 s cadence)
  *
  * Per-shot values above the 900 impulse cap are deliberate: burst weapons must
  * exceed the cap to launch, automatics must stay under it long enough for the
@@ -27,7 +27,7 @@ const DEG = Math.PI / 180;
  *
  * Projectile speed is its own tier axis, measured as "seconds to cross the
  * 1280 px screen": pistol 0.80–0.67, SMG 0.88–0.78, rifle 0.64–0.58, shotgun
- * 0.88–0.80, sniper 0.43–0.38, rocket 1.78–1.60, gatling 0.64, cannon 0.36.
+ * 0.88–0.80, sniper 0.43–0.38, rocket 1.78–1.60, gatling 0.56, cannon 0.34.
  * Rifle and sniper rounds are fast enough that leading a target is almost
  * unnecessary; rockets stay slow enough to be dodged.
  */
@@ -70,18 +70,20 @@ export const ROCKET: WeaponDefinition = {
   explosion: { radius: 220, centerImpulse: 2000, edgeImpulse: 700 },
 };
 
-/** Ultimate: fastest fire rate in the game, 100-round magazine + 100 reserve. */
+/** Ultimate: fastest sustained suppression in the game, 150-round box + 150 reserve. */
 export const GATLING: WeaponDefinition = {
-  id: 'gatling', name: '加特林', tier: 'ultimate', interval: 0.06,
-  projectileSpeed: 2000, range: 700, knockback: 90, recoil: 5, maxAmmo: 100,
-  reserveAmmo: 100, reloadTime: 3.2, pellets: 1, spreadRadians: 1.2 * DEG,
+  id: 'gatling', name: '加特林', tier: 'ultimate', interval: 0.045,
+  projectileSpeed: 2300, range: 920, knockback: 310, recoil: 8, recoilY: 1.5,
+  maxAmmo: 150, reserveAmmo: 150, reloadTime: 1.8, pellets: 1, spreadRadians: 1.2 * DEG,
+  impulseCap: 1350,
 };
 
-/** Ultimate: very slow anti-materiel cannon; one clean hit launches a full stock. */
+/** Ultimate: anti-materiel rail cannon; one clean hit launches across the entire arena. */
 export const CANNON: WeaponDefinition = {
-  id: 'cannon', name: '重炮狙击枪', tier: 'ultimate', interval: 2.4,
-  projectileSpeed: 3600, range: 1800, knockback: 2800, recoil: 110, maxAmmo: 1,
-  reserveAmmo: 2, reloadTime: 2.6, pellets: 1, spreadRadians: 0, impulseCap: 3200,
+  id: 'cannon', name: '重炮狙击枪', tier: 'ultimate', interval: 1.35,
+  projectileSpeed: 3800, range: 1800, knockback: 3400, recoil: 65, recoilY: 14,
+  maxAmmo: 3, reserveAmmo: 6, reloadTime: 1.7, pellets: 1, spreadRadians: 0,
+  impulseCap: 3600,
 };
 
 /**

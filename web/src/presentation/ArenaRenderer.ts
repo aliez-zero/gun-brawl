@@ -23,8 +23,8 @@ const TRAIL_STYLES: Record<string, TrailStyle> = {
   shotgun: { width: 1.7, length: 8, color: 0xffb56d, glow: 0xff7d3d, glowWidth: 5, glowAlpha: 0.16 },
   sniper: { width: 3.2, length: 28, color: 0xd8f6ff, glow: 0x8fd9ff, glowWidth: 9, glowAlpha: 0.2 },
   rocket: { width: 2.4, length: 18, color: 0xffd28a, glow: 0xff6a2d, glowWidth: 10, glowAlpha: 0.2 },
-  gatling: { width: 1.8, length: 10, color: 0xffdf8a, glow: 0xffb347, glowWidth: 5, glowAlpha: 0.14 },
-  cannon: { width: 4.6, length: 38, color: 0xfff4ef, glow: 0xff4f68, glowWidth: 12, glowAlpha: 0.24 },
+  gatling: { width: 2.6, length: 18, color: 0xffe48f, glow: 0xff9d2e, glowWidth: 8, glowAlpha: 0.22 },
+  cannon: { width: 5.4, length: 48, color: 0xfff6f4, glow: 0xff4666, glowWidth: 15, glowAlpha: 0.3 },
 };
 
 function trailStyle(id: WeaponId, speed: number): TrailStyle {
@@ -182,19 +182,46 @@ export class ArenaRenderer {
       const travel = Math.hypot(x - origin.x, y - origin.y);
       const back = Math.min(style.length, travel);
       if (family === 'rocket') {
-        // Rocket is a visible body with an exhaust flame, not a tiny line.
-        g.lineStyle(style.glowWidth, 0xff5b2a, style.glowAlpha);
-        g.lineBetween(x - dx * back, y - dy * back, x - dx * 2, y - dy * 2);
-        g.lineStyle(style.width, 0xffb347, 0.95);
-        g.lineBetween(x - dx * Math.min(15, back), y - dy * Math.min(15, back), x + dx * 2, y + dy * 2);
-        g.fillStyle(0x273036, 1).fillCircle(x + dx * 3, y + dy * 3, 4);
-        g.lineStyle(1.2, 0xffdf9a, 1).lineBetween(x - dx * 2, y - dy * 2, x + dx * 7, y + dy * 7);
+        // Sculpted warhead silhouette with stabilizing tail fins and layered exhaust plume.
+        const px = -dy;
+        const py = dx;
+        g.lineStyle(style.glowWidth * 1.15, 0xff5a22, style.glowAlpha * 1.15);
+        g.lineBetween(x - dx * Math.min(28, back), y - dy * Math.min(28, back), x - dx * 4, y - dy * 4);
+        g.lineStyle(style.width * 1.15, 0xffc65c, 0.95);
+        g.lineBetween(x - dx * Math.min(18, back), y - dy * Math.min(18, back), x - dx * 3, y - dy * 3);
+        // Tail stabilizer fins
+        g.lineStyle(2, 0x3b484f, 1);
+        g.lineBetween(x - dx * 6 + px * 4.5, y - dy * 6 + py * 4.5, x - dx * 2, y - dy * 2);
+        g.lineBetween(x - dx * 6 - px * 4.5, y - dy * 6 - py * 4.5, x - dx * 2, y - dy * 2);
+        // Warhead body + pointed nose cone
+        g.fillStyle(0x4c5d42, 1);
+        g.fillTriangle(
+          x + dx * 10, y + dy * 10,
+          x - dx * 3 + px * 3.8, y - dy * 3 + py * 3.8,
+          x - dx * 3 - px * 3.8, y - dy * 3 - py * 3.8,
+        );
+        g.lineStyle(1.4, 0xf2c94c, 1);
+        g.lineBetween(x + dx * 2 + px * 2.4, y + dy * 2 + py * 2.4, x + dx * 2 - px * 2.4, y + dy * 2 - py * 2.4);
+        g.fillStyle(0xfff1c4, 1).fillCircle(x + dx * 8.5, y + dy * 8.5, 1.5);
         continue;
       }
       g.lineStyle(style.glowWidth, style.glow, style.glowAlpha);
       g.lineBetween(x - dx * back, y - dy * back, x + dx * 3, y + dy * 3);
       g.lineStyle(style.width, style.color, 1);
       g.lineBetween(x - dx * back * 0.72, y - dy * back * 0.72, x + dx * 4, y + dy * 4);
+      if (family === 'cannon') {
+        // High-energy railgun sonic shock rings trailing the hypervelocity slug.
+        const px = -dy;
+        const py = dx;
+        for (const offset of [10, 24]) {
+          if (back < offset) continue;
+          const rx = x - dx * offset;
+          const ry = y - dy * offset;
+          const half = offset === 10 ? 7.5 : 10.5;
+          g.lineStyle(1.6, 0xff6b84, offset === 10 ? 0.8 : 0.45);
+          g.lineBetween(rx + px * half, ry + py * half, rx - px * half, ry - py * half);
+        }
+      }
     }
     for (const effect of this.effects) {
       if (effect.kind === 'shot' && !effect.placed) {

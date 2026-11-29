@@ -34,8 +34,8 @@ describe('T01 weapon registry and ammo', () => {
     expect(Object.keys(WEAPONS).sort()).toEqual(['cannon', 'gatling', 'pistol', 'rifle', 'rocket', 'shotgun', 'smg', 'sniper']);
     expect(createWeapon('smg').ammoRemaining).toBe(30);
     expect(createWeapon('smg').reserveRemaining).toBe(90);
-    expect(createWeapon('gatling').ammoRemaining).toBe(100);
-    expect(createWeapon('gatling').reserveRemaining).toBe(100);
+    expect(createWeapon('gatling').ammoRemaining).toBe(150);
+    expect(createWeapon('gatling').reserveRemaining).toBe(150);
     expect(getWeapon('rocket')).toBe(ROCKET);
     expect(ROCKET.explosion).toEqual({ radius: 220, centerImpulse: 2000, edgeImpulse: 700 });
 
@@ -57,8 +57,8 @@ describe('T01 weapon registry and ammo', () => {
     expect(actor.weapon.ammoRemaining).toBe(1);
     equipWeapon(actor, 'cannon');
     expect(actor.weapon.definition).toBe(CANNON);
-    expect(actor.weapon.ammoRemaining).toBe(1);
-    expect(actor.weapon.reserveRemaining).toBe(2);
+    expect(actor.weapon.ammoRemaining).toBe(3);
+    expect(actor.weapon.reserveRemaining).toBe(6);
   });
 
   it('keeps the pistol reference while every standard special hits harder per trigger', () => {
@@ -93,7 +93,7 @@ describe('T01 weapon registry and ammo', () => {
     expect(target!.status).toBe('respawning');
   });
 
-  it('gatling fires much faster than the pistol from a 200-round loadout', () => {
+  it('gatling fires much faster than the pistol from a 300-round loadout', () => {
     const simulation = active({ map: flatMap() });
     const shooter = simulation.state.actors[0]!;
     const target = simulation.state.actors[1]!;
@@ -104,7 +104,7 @@ describe('T01 weapon registry and ammo', () => {
     for (let frame = 0; frame < 18; frame++) {
       simulation.step(FIXED_STEP, new Map([['p1', { ...idleInput(), shootHeld: true }]]));
     }
-    expect(shooter.weapon.ammoRemaining).toBeLessThan(100);
+    expect(shooter.weapon.ammoRemaining).toBeLessThan(150);
     const gatlingRounds = simulation.state.projectiles.filter((projectile) => projectile.weaponId === 'gatling');
     expect(gatlingRounds.length, JSON.stringify({ ammo: shooter.weapon.ammoRemaining, cooldown: shooter.fireCooldown, rounds: simulation.state.projectiles.map((projectile) => projectile.weaponId) })).toBeGreaterThan(2);
 

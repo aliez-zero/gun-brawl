@@ -66,8 +66,8 @@ describe('T01 magazine and reload', () => {
     actor.weapon.ammoRemaining = 0;
     actor.weapon.reserveRemaining = 0;
     refillWeapon(actor);
-    expect(actor.weapon.ammoRemaining).toBe(100);
-    expect(actor.weapon.reserveRemaining).toBe(100);
+    expect(actor.weapon.ammoRemaining).toBe(150);
+    expect(actor.weapon.reserveRemaining).toBe(150);
     expect(actor.reloadRemaining).toBe(0);
   });
 

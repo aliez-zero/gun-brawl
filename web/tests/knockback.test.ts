@@ -150,4 +150,14 @@ describe('weapon knockback tiers', () => {
     expect(pressure('m416')).toBeGreaterThan(pressure('ump45'));
     expect(pressure('akm')).toBeGreaterThan(pressure('m416'));
   });
+
+  it('keeps ultimate weapons clearly above standard weapons in their roles', () => {
+    const pressure = (id: WeaponId): number => weaponSustainedImpulse(getWeapon(id));
+    for (const id of ['ump45', 'vector', 'uzi', 'm416', 'akm', 'scar-l'] as const) {
+      expect(pressure('gatling'), `gatling pressure vs ${id}`).toBeGreaterThan(pressure(id));
+    }
+    expect(framesToPush('gatling'), 'gatling shoves a runner quickly').toBeLessThan(framesToPush('m416'));
+    expect(pushedDistance('cannon')).toBeGreaterThan(pushedDistance('awm') * 1.5);
+    expect(pushedDistance('cannon')).toBeGreaterThan(1200);
+  });
 });
