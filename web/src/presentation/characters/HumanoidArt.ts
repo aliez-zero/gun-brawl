@@ -28,7 +28,7 @@ const TOTAL_ATLAS_SLOTS = HUMANOID_PARTS.length + EXPRESSION_PRESETS.length;
 const previewWeapons = new Map<WeaponId, HTMLCanvasElement>();
 
 export function humanoidArtKey(look: CharacterAppearance): string {
-  return `humanoid-rig-v6-${look.style}-${look.outfit}-${look.hat}-${look.color}-${look.skin}`;
+  return `humanoid-rig-v7-${look.style}-${look.outfit}-${look.hat}-${look.color}-${look.skin}`;
 }
 
 /** Faces follow style, clothes follow outfit, and helmets remain interchangeable. */
