@@ -32,7 +32,7 @@ const MODEL_SCALE: Partial<Record<WeaponId, number>> = {
 
 export function weaponDisplayScale(id: WeaponId): number {
   const scale = MODEL_SCALE[id];
-  return scale === undefined ? WEAPON_ART.displayScale : scale / SAMPLE;
+  return (scale === undefined ? WEAPON_ART.displayScale : scale / SAMPLE) * 0.72;
 }
 
 // Higher-contrast palette: the arenas are dark blue-grey, so gunmetal has to be
@@ -147,15 +147,15 @@ interface GunSpec {
 
 const SPECS: Record<WeaponId, GunSpec> = {
   pistol: {
-    tip: 72, bore: 27, rec: [22, 34, 23], barrel: [11, 0], stock: 'none', mag: 'internal',
-    furniture: STEEL, body: STEEL, accent: GOLD, brake: 'plain',
+    tip: 72, bore: 27, rec: [24, 44, 14], barrel: [7, -1], stock: 'none', mag: 'internal',
+    furniture: POLY_DARK, body: STEEL, accent: GOLD, brake: 'plain',
   },
   p1911: {
-    tip: 76, bore: 27, rec: [20, 40, 24], barrel: [11, 0], stock: 'none', mag: 'internal',
-    furniture: WOOD, body: STEEL, accent: GOLD, brake: 'plain',
+    tip: 76, bore: 27, rec: [22, 50, 15], barrel: [7, -1], stock: 'none', mag: 'internal',
+    furniture: WOOD, body: STEEL_LIGHT, accent: GOLD, brake: 'plain',
   },
   deagle: {
-    tip: 84, bore: 26, rec: [18, 50, 29], barrel: [15, 0], stock: 'none', mag: 'internal',
+    tip: 84, bore: 26, rec: [20, 56, 18], barrel: [10, -1], stock: 'none', mag: 'internal',
     furniture: POLY_DARK, body: STEEL_LIGHT, accent: GOLD, brake: 'brake',
   },
   smg: {
@@ -514,6 +514,13 @@ function drawBelt(ctx: Ctx, spec: GunSpec): void {
 
 export function weaponFamily(id: WeaponId): WeaponId {
   return getWeapon(id).family ?? id;
+}
+
+/** Visible barrel tip in world units, measured from the trigger grip. */
+export function weaponArtMuzzleOffset(id: WeaponId): { x: number; y: number } {
+  const { tip, bore } = SPECS[id] ?? SPECS.pistol;
+  const scale = weaponDisplayScale(id) * SAMPLE;
+  return { x: (tip - WEAPON_ART.gripX) * scale, y: (bore - WEAPON_ART.gripY) * scale };
 }
 
 export function weaponAccentColor(id: WeaponId): string {

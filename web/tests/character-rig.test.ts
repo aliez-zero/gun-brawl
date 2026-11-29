@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { presetAppearance } from '../src/content/appearances';
 import { createMatchConfig } from '../src/content/matches';
-import { createWeapon, weaponMuzzle, WEAPONS, WEAPON_MODELS } from '../src/content/weapons';
+import { createWeapon, WEAPONS, WEAPON_MODELS } from '../src/content/weapons';
 import { BattleSimulation } from './reference/core/BattleSimulation';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
@@ -9,7 +9,7 @@ import type { Vec2, WeaponId } from '../src/game/core/types';
 import { CowboyMotion, cowboySupportGrip, hasCowboyRig, mountedWeaponMuzzle, sampleCowboy, worldWeaponMount } from '../src/presentation/characters/CowboyRig';
 import type { CowboyMotionInput } from '../src/presentation/characters/CowboyRig';
 import { solveLimb } from '../src/presentation/characters/RigMath';
-import { weaponDisplayScale, WEAPON_ART } from '../src/presentation/WeaponArt';
+import { weaponArtMuzzleOffset, weaponDisplayScale, WEAPON_ART } from '../src/presentation/WeaponArt';
 
 const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 const input: CowboyMotionInput = {
@@ -151,15 +151,18 @@ describe('layered cowboy rig', () => {
   });
 
   it('keeps the flash on the visible barrel after shouldering a long gun, on both sides', () => {
-    for (const weaponId of ['pistol', 'awm', 'rpg7'] as const) for (const facing of [-1, 1] as const) {
+    const pistolPose = sampleCowboy({ ...input, weaponId: 'pistol' });
+    for (const weaponId of ['pistol', 'awm', 'rpg7', 'gatling'] as const) for (const facing of [-1, 1] as const) {
       const pose = sampleCowboy({ ...input, weaponId });
+      if (weaponId !== 'pistol') expect(pose.weapon.x, `${weaponId} shouldered`).toBeLessThan(pistolPose.weapon.x);
       const mount = worldWeaponMount(pose, { x: 400, y: 620 }, facing);
       const flash = mountedWeaponMuzzle(mount, weaponId, facing);
-      const muzzle = weaponMuzzle(weaponId);
-      // Long guns are held closer to the body; flashes must follow that offset.
-      expect(flash.x).toBeCloseTo(400 + facing * (muzzle.x - (weaponId === 'pistol' ? 0 : 9)));
-      expect(flash.y).toBeCloseTo(620 + muzzle.y);
-      expect(distance(mount, flash)).toBeCloseTo(Math.hypot(muzzle.x - 22, muzzle.y + 32));
+      const artMuzzle = weaponArtMuzzleOffset(weaponId);
+      const dx = artMuzzle.x * facing;
+      const dy = artMuzzle.y;
+      expect(flash.x).toBeCloseTo(mount.x + dx * Math.cos(mount.rotation) - dy * Math.sin(mount.rotation), 5);
+      expect(flash.y).toBeCloseTo(mount.y + dx * Math.sin(mount.rotation) + dy * Math.cos(mount.rotation), 5);
+      expect(distance(mount, flash)).toBeCloseTo(Math.hypot(artMuzzle.x, artMuzzle.y), 5);
     }
   });
 

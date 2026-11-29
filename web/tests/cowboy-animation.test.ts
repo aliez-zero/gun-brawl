@@ -99,7 +99,11 @@ describe('free cowboy animation pilot', () => {
   it('moves the support hand towards the belt and back while keeping the firing hand attached', () => {
     const ready = sampleHumanoid({ ...input, weaponId: 'm416' });
     const reaching = sampleHumanoid({ ...input, weaponId: 'm416', reload: 0.3 });
+    const seating = sampleHumanoid({ ...input, weaponId: 'm416', reload: 0.65 });
+    const racking = sampleHumanoid({ ...input, weaponId: 'm416', reload: 0.8 });
     expect(reaching.supportHand.y).toBeGreaterThan(ready.supportHand.y + 2);
+    expect(seating.supportHand.y).toBeLessThan(reaching.supportHand.y);
+    expect(racking.supportHand.y).toBeLessThan(seating.supportHand.y);
     for (let frame = 0; frame <= 100; frame++) {
       const pose = sampleHumanoid({ ...input, weaponId: 'm416', reload: frame / 100 });
       expect(distance(pose.triggerHand, pose.weapon)).toBeLessThan(0.01);

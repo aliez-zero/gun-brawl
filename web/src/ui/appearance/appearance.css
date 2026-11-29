@@ -14,7 +14,7 @@
 .paper-topline > span:last-child { color: #657b74; font-size: 18px; }
 .character-preview { width: 100%; height: 249px; object-fit: contain; display: block; position: relative; }
 .motion-preview-controls { position: relative; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px; margin: 0 8px 5px; }
-.motion-preview-controls button { border: 1px solid #64756b66; border-radius: 3px; background: #e5e5d555; color: #3c514c; padding: 4px 7px; font-size: 10px; cursor: pointer; }
+.motion-preview-controls button, .motion-preview-controls select { border: 1px solid #64756b66; border-radius: 3px; background: #e5e5d555; color: #3c514c; padding: 4px 7px; font-size: 10px; cursor: pointer; }
 .motion-preview-controls [aria-pressed="true"] { background: #3b514b; color: #eef0dc; border-color: #3b514b; }
 .game-scale-preview { display: flex; position: relative; align-items: center; justify-content: center; gap: 3px; margin-bottom: 10px; }
 .character-game-scale { display: block; width: 140px; height: 100px; }

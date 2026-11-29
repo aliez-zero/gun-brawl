@@ -4,7 +4,7 @@ import { createMatchConfig } from '../src/content/matches';
 import { WEAPONS, WEAPON_MODELS } from '../src/content/weapons';
 import { BattleSimulation } from './reference/core/BattleSimulation';
 import type { Vec2, WeaponId } from '../src/game/core/types';
-import { humanoidSupportGrip, HumanoidMotion, sampleHumanoid, worldWeaponMount } from '../src/presentation/characters/HumanoidRig';
+import { HUMANOID_BONES, humanoidSupportGrip, HumanoidMotion, sampleHumanoid, worldWeaponMount } from '../src/presentation/characters/HumanoidRig';
 import type { HumanoidMotionInput, HumanoidPose } from '../src/presentation/characters/HumanoidRig';
 import { WEAPON_ART, weaponDisplayScale } from '../src/presentation/WeaponArt';
 
@@ -28,13 +28,13 @@ describe.each(APPEARANCE_PRESETS)('$id shared human anatomy', ({ id }) => {
         const hip = part(pose, back ? 'thighBack' : 'thigh');
         const knee = part(pose, back ? 'shinBack' : 'shin');
         const ankle = part(pose, back ? 'bootBack' : 'boot');
-        expect(distance(hip, knee)).toBeCloseTo(15.5, 5);
-        expect(distance(knee, ankle)).toBeCloseTo(14.5, 5);
+        expect(distance(hip, knee)).toBeCloseTo(HUMANOID_BONES.thigh, 5);
+        expect(distance(knee, ankle)).toBeCloseTo(HUMANOID_BONES.shin, 5);
         expect((ankle.x - hip.x) * (knee.y - hip.y) - (ankle.y - hip.y) * (knee.x - hip.x)).toBeLessThan(0);
         const shoulder = part(pose, back ? 'upperBack' : 'upper');
         const elbow = part(pose, back ? 'foreBack' : 'fore');
-        expect(distance(shoulder, elbow)).toBeCloseTo(16.5, 5);
-        expect(distance(elbow, back ? pose.supportHand : pose.triggerHand)).toBeCloseTo(15.5, 5);
+        expect(distance(shoulder, elbow)).toBeCloseTo(HUMANOID_BONES.upperArm, 5);
+        expect(distance(elbow, back ? pose.supportHand : pose.triggerHand)).toBeCloseTo(HUMANOID_BONES.forearm, 5);
       }
       expect(distance(pose.triggerHand, pose.weapon)).toBeLessThan(0.01);
       const grip = humanoidSupportGrip(weaponId);

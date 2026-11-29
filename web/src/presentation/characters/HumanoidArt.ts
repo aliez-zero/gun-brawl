@@ -1,63 +1,87 @@
-import type { CharacterAppearance } from '../../game/core/types';
+import type { CharacterAppearance, WeaponId } from '../../game/core/types';
 import { createWeaponArtCanvas, WEAPON_ART, weaponDisplayScale } from '../WeaponArt';
-import { artBrush } from './ArtBrush';
-import { paintAstronaut } from './AstronautArt';
 import { paintCharacterHead, paintHeadwear } from './CharacterHeads';
-import { COWBOY_ATLAS, paintCowboyPart } from './CowboyArt';
+import { COWBOY_ATLAS } from './CowboyArt';
 import { HUMANOID_PARTS } from './HumanoidRig';
 import type { HumanoidPart, HumanoidPose } from './HumanoidRig';
-import { paintKnight } from './KnightArt';
-import { paintOperative } from './OperativeArt';
-import { paintRonin } from './RoninArt';
-import { paintCowboySkin } from './CowboySkin';
+import { paintOutfitPart } from './OutfitArt';
+import { paintHumanoidSkin } from './HumanoidSkin';
+import type { FacialExpression, HeadExpressionVariant } from './SpringDynamics';
 
 export const HUMANOID_ATLAS = COWBOY_ATLAS;
-let previewPistol: HTMLCanvasElement | undefined;
+
+/** Extra atlas slots appended after HUMANOID_PARTS (indices 19..21) for live WebGL expressions. */
+export const HEAD_EXPRESSION_FRAMES: Readonly<Record<HeadExpressionVariant, number>> = {
+  neutral: HUMANOID_PARTS.indexOf('head'),
+  blink: HUMANOID_PARTS.length,
+  combat: HUMANOID_PARTS.length + 1,
+  hurt: HUMANOID_PARTS.length + 2,
+};
+
+const EXPRESSION_PRESETS: ReadonlyArray<{ frame: number; expression: FacialExpression }> = [
+  { frame: HEAD_EXPRESSION_FRAMES.blink, expression: { blink: 1, focus: 0, hurt: 0, gazeY: 0 } },
+  { frame: HEAD_EXPRESSION_FRAMES.combat, expression: { blink: 0, focus: 1, hurt: 0, gazeY: 0 } },
+  { frame: HEAD_EXPRESSION_FRAMES.hurt, expression: { blink: 0.85, focus: 0.4, hurt: 1, gazeY: 0 } },
+];
+
+const TOTAL_ATLAS_SLOTS = HUMANOID_PARTS.length + EXPRESSION_PRESETS.length;
+const previewWeapons = new Map<WeaponId, HTMLCanvasElement>();
+
 export function humanoidArtKey(look: CharacterAppearance): string {
-  return `humanoid-rig-${look.outfit === 'cowboy' ? 'v2' : 'v1'}-${look.style}-${look.outfit}-${look.hat}-${look.color}-${look.skin}`;
+  return `humanoid-rig-v6-${look.style}-${look.outfit}-${look.hat}-${look.color}-${look.skin}`;
 }
 
 /** Faces follow style, clothes follow outfit, and helmets remain interchangeable. */
-export function paintHumanoidPart(ctx: CanvasRenderingContext2D, look: CharacterAppearance, part: HumanoidPart): void {
+export function paintHumanoidPart(
+  ctx: CanvasRenderingContext2D,
+  look: CharacterAppearance,
+  part: HumanoidPart,
+  previewWeapon: WeaponId = 'pistol',
+  expression?: FacialExpression,
+): void {
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   if (part === 'previewGun') {
-    previewPistol ??= createWeaponArtCanvas('pistol');
-    const scale = weaponDisplayScale('pistol');
-    ctx.drawImage(previewPistol, -WEAPON_ART.gripX * 3 * scale, -WEAPON_ART.gripY * 3 * scale, previewPistol.width * scale, previewPistol.height * scale);
-  } else if (part === 'head') paintCharacterHead(ctx, look);
-  else if (part === 'hat') paintHeadwear(ctx, look);
-  else if (look.outfit === 'cowboy') paintCowboyPart(ctx, look, part);
-  else {
-    const brush = artBrush(ctx, look);
-    switch (look.outfit) {
-      case 'ronin': paintRonin(part, brush); break;
-      case 'operative': paintOperative(part, brush); break;
-      case 'astronaut': paintAstronaut(part, brush); break;
-      case 'knight': paintKnight(part, brush); break;
+    let art = previewWeapons.get(previewWeapon);
+    if (!art) {
+      art = createWeaponArtCanvas(previewWeapon);
+      previewWeapons.set(previewWeapon, art);
     }
-  }
+    const scale = weaponDisplayScale(previewWeapon);
+    ctx.drawImage(art, -WEAPON_ART.gripX * 3 * scale, -WEAPON_ART.gripY * 3 * scale, art.width * scale, art.height * scale);
+  } else if (part === 'head') paintCharacterHead(ctx, look, expression);
+  else if (part === 'hat') paintHeadwear(ctx, look);
+  else paintOutfitPart(ctx, look, part);
   ctx.restore();
 }
 
 export function createHumanoidAtlas(look: CharacterAppearance): HTMLCanvasElement {
   const a = HUMANOID_ATLAS, canvas = document.createElement('canvas');
-  canvas.width = a.width * a.columns; canvas.height = a.height * Math.ceil(HUMANOID_PARTS.length / a.columns);
+  canvas.width = a.width * a.columns;
+  canvas.height = a.height * Math.ceil(TOTAL_ATLAS_SLOTS / a.columns);
   const ctx = canvas.getContext('2d')!;
-  HUMANOID_PARTS.forEach((part, index) => {
-    const x = index % a.columns * a.width, y = Math.floor(index / a.columns) * a.height;
+  const paintSlot = (index: number, draw: () => void): void => {
+    const x = index % a.columns * a.width;
+    const y = Math.floor(index / a.columns) * a.height;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, a.width, a.height); ctx.clip();
     ctx.translate(x + a.width * a.originX, y + a.height * a.originY); ctx.scale(a.sample, a.sample);
-    paintHumanoidPart(ctx, look, part); ctx.restore();
+    draw();
+    ctx.restore();
+  };
+  HUMANOID_PARTS.forEach((part, index) => {
+    paintSlot(index, () => paintHumanoidPart(ctx, look, part));
   });
+  for (const preset of EXPRESSION_PRESETS) {
+    paintSlot(preset.frame, () => paintHumanoidPart(ctx, look, 'head', 'pistol', preset.expression));
+  }
   return canvas;
 }
 
-/** Editor, thumbnails and battle use identical shapes and joint transforms. */
-export function paintHumanoid(ctx: CanvasRenderingContext2D, look: CharacterAppearance, pose: HumanoidPose, withGun = true): void {
+/** Editor, thumbnails and battle use identical shapes, joint transforms, and soft cloth ribbons. */
+export function paintHumanoid(ctx: CanvasRenderingContext2D, look: CharacterAppearance, pose: HumanoidPose, withGun = true, previewWeapon: WeaponId = 'pistol'): void {
   for (const part of pose.parts) {
     if (part.part === 'previewGun' && !withGun) continue;
-    if (look.outfit === 'cowboy' && paintCowboySkin(ctx, look, pose, part.part)) continue;
+    if (paintHumanoidSkin(ctx, look, pose, part.part)) continue;
     ctx.save(); ctx.translate(part.x, part.y); ctx.rotate(part.rotation); ctx.scale(1, part.scaleY);
-    paintHumanoidPart(ctx, look, part.part); ctx.restore();
+    paintHumanoidPart(ctx, look, part.part, previewWeapon, part.part === 'head' ? pose.expression : undefined); ctx.restore();
   }
 }

@@ -1,6 +1,6 @@
-# 免费角色动画制作流程 · 牛仔样板
+# 角色动画与蒙皮制作流程 · 全五角色通用管线
 
-日期：2026-10-18。任务 T10-A，接续 [全角色分层骨架](./updates/2026-10-18-all-character-rigs.md)。用户选择免费路线、先打磨一位角色。本页记录当前实现、制作方法与边界；领取状态和负责人只在 [总看板](./PARALLEL_PLAN.md) 维护。
+更新于 2026-11-29（接续 T10-R5 与 T10-R6）。当前全五角色采用**黄金 5.5 头身原生 1:1 英雄骨架 + 体积保持球面 PSD 蒙皮 + 双段脊柱躯干 + 2D Verlet 多节点柔体布料 + WebGL/Canvas 双端实时微表情**管线。
 
 ## 路线和实际变化
 
@@ -10,12 +10,12 @@
 
 | 能力 | 当前牛仔样板 | 边界 |
 | --- | --- | --- |
-| 网格和权重 | 两臂、两腿的八个肢段使用双骨权重，肘 / 膝周围平滑过渡 | 躯干、脸、帽子和附件仍为独立刚性部件；未做整身多骨蒙皮 |
-| 关键帧曲线 | 足部前后移动、抬脚、脚掌角度、重心、上身、衣摆和换弹伸手均可直接调曲线 | 曲线在 TS 中编辑，无拖拽时间轴 |
-| 动作混合 | 实战平滑混合起跳、下落和收腿；预览同时平滑起跑 / 停步与空中状态 | 不含转身过渡、全身通用交叉淡入淡出或根运动 |
-| 二级动作 | 衣摆和头部相对步相略有延迟，领巾独立摆动 | 曲线驱动，无真实布料物理 |
-| 换弹 | 副手伸向腰带区域再回到枪身，主手始终跟随真实挂点 | 通用动作，没有独立弹匣、子弹或逐枪拉栓动作 |
-| 换装 | 根据 `outfit === 'cowboy'` 启用，脸 / 帽子仍可任意搭配 | 其余四套服装沿用已有连续骨架与部件渲染 |
+| 网格和权重 | 全部 5 套服装的 8 条肢段 + 双段脊柱躯干（9 组 × 10 行 = 40 顶点/网格）采用体积保持双角蒙皮 + PSD，按服装材质区分 `SKIN_PROFILES` | 头、帽、靴与手掌保持刚性挂件；Phaser Canvas 回退渲染器不支持 `Rope` |
+| 步态与脚底 | 40 / 120 / 230 / 300 px/s 全速段脚跟着地 → 全掌零滑移支撑 → 蹬离脚掌滚转，Hermite 切线连续 | 地面支撑基于水平速度与步相匹配，未引入斜坡地形 IK |
+| 动作混合 | 连续混合待机、走/跑、转身过渡、起跳、二段跳收腿、下落、落地缓冲与连射后坐 | 参数在 TS 中配置，无独立图形化时间轴编辑器 |
+| 二级动力学 | 6 通道闭式解析弹簧（`Spring1D` / `HumanSecondaryDynamics`）：加速前倾、胸廓后坐波、头部稳定滞后、外衣/披风、领巾鞭甩、帽饰微颤，支持 `dt === 0` 精确冻结 | 刚体/单自由度等效摆，非多质点网格布料模拟 |
+| 表情与换弹 | 自然眨眼、瞄准/奔跑专注眯眼、受击皱眉与换弹下看视线；四段换弹编排（侧倾 → 腰包 → 上托插匣 → 拉栓复位） | 仍无独立弹匣道具实体；Phaser 静态部件图集头部保持中性表情 |
+| 预览与混搭 | 5 风格 × 5 服装 × 6 头饰全组合实时蒙皮；编辑器支持待机 / 跑动 / 跳跃 / 二段跳 / 射击 / 换弹 / 受击、朝向切换、`0.35×` 慢放与 6 武器切换 | 离线验证脚本需启动本地 Vite 服务 |
 
 视觉动作不改变碰撞盒、移动速度或战斗规则。足部曲线区分支撑和回摆，支撑期保持脚踝高度；它不是世界坐标锁脚，快速移动时仍可能有脚底滑动。角色图像依旧为卡通 2D。
 
@@ -23,14 +23,18 @@
 
 | 文件 | 责任 / 修改方式 |
 | --- | --- |
-| `src/presentation/characters/CowboyClips.ts` | 归一化动作曲线；关键帧为 `[时间, 数值, 可选切线]`，使用三次 Hermite 插值 |
-| `src/presentation/characters/HumanoidRig.ts` | 组合状态 / 曲线，求解固定骨长 IK，输出部件与牛仔 `limbs` 骨链；`HumanoidMotion` 保存每个角色的视觉混合进度 |
-| `src/presentation/characters/LimbSkin.ts` | 四条骨链、八个裁片；`skinVertex` 计算双骨线性混合，`skinStrip` 写入复用顶点缓冲 |
-| `src/presentation/characters/CowboyArt.ts` | 原创肢体 / 服装画稿；关节端盖延伸到裁片外，避免内部黑色封口形成环状关节 |
-| `src/presentation/characters/HumanoidArt.ts` | 原部件图集和画师分流，牛仔 Canvas 绘制转交权重皮肤 |
-| `src/presentation/characters/CowboySkin.ts` | 缓存小块裁片、Canvas 三角形仿射变换；按实际画布缩放扩展半像素裁剪，消除接缝 |
-| `src/presentation/characters/HumanoidView.ts` | WebGL 牛仔用八个 Rope 替换原八个肢段 Image，其他部件保留 Image；UV 只采样同一图集对应裁片 |
-| `src/ui/appearance/AppearanceMotionPreview.ts` | 每帧只推进一次混合，再将同一姿态画到大图和 1× 图；关闭、重绘和销毁释放 RAF / 监听器 |
+| `src/presentation/characters/SpringDynamics.ts` | 闭式解析 `Spring1D`、6 通道 `HumanSecondaryDynamics`（分服装布料/盔甲阻尼）与 `sampleFacialExpression` |
+| `src/presentation/characters/HumanoidLocomotion.ts` | 生物力学步态与状态混合：双段脊柱倾角、呼吸起伏、前庭头部稳定、零滑动脚掌滚转与落地压缩 |
+| `src/presentation/characters/HumanoidWeaponPose.ts` | 胸/肩高度持枪、双臂可达圆交集求解、自然放松副手摆臂与四段式换弹编排 |
+| `src/presentation/characters/HumanoidRig.ts` | 统一求解固定骨长 IK、双段脊柱、全五服装 `limbs` / `spine` / `skinProfile` / `footFlex` / `expression` |
+| `src/presentation/characters/LimbSkin.ts` | 体积保持双角 PSD 蒙皮（`skinVertex` / `skinStrip`）、双段脊柱蒙皮（`skinSpineVertex` / `skinSpineStrip`）、10 行裁片与 5 套材质 `SKIN_PROFILES` |
+| `src/presentation/characters/MaterialSurface.ts` | 确定性 24×24 程序化微纹理（`fabric`、`leather`、`ripstop`、`metal`、`straw`） |
+| `src/presentation/characters/ArtBrush.ts` | 暖冷色温明暗、3 点圆柱体积着色、开放关节 `limb()` 与纹理叠层 `glaze()` |
+| `src/presentation/characters/CharacterHeads.ts` | 统一 5 位角色 3/4 成人头骨、实时微表情绘制与 5 款雕刻头饰 |
+| `src/presentation/characters/HumanoidSkin.ts` | 全五服装 Canvas2D 通用三角条带蒙皮（8 肢段 + 脊柱躯干），LRU 96 裁片缓存（`CowboySkin.ts` 作为兼容包装转发） |
+| `src/presentation/characters/HumanoidArt.ts` | `humanoid-rig-v4` 图集构建与 Canvas 渲染总入口，接入 `paintHumanoidSkin` 与实时面部表情 |
+| `src/presentation/characters/HumanoidView.ts` | WebGL 下全五服装以 9 个 10 行（40 顶点）`Rope` 替换 8 肢段 + 躯干，4 人共 36 网格，共享原部件图集 UV |
+| `src/ui/appearance/AppearanceMotionPreview.ts` | 编辑器实时预览（含 `受击` 模式与 `0.35×` 慢放），每帧推进一次并同步绘制大图与 1× 实战图 |
 
 数据方向：只读 `ActorState` → 曲线与状态混合 → IK 骨链 → 同源蒙皮顶点 → WebGL / Canvas。`src/game/**` 无新增动画依赖。
 
@@ -48,9 +52,9 @@
 
 ## 生命周期和资源
 
-- 牛仔八个 Rope 替代八个 Image，每人仍有 19 个身体 / 预览枪对象，实战隐藏预览枪。四人专项总计 87 个场景对象，重赛不累积新部件。
-- 沿用 1200 × 1152 图集、最多 8 套外观缓存。牛仔图集 key 使用 `humanoid-rig-v2`，其他服装仍为 v1；无需第二套全身蒙皮图集。单图 RGBA 原像素约 5.27 MiB，不等同于总内存。
-- 编辑器小裁片缓存最多 64 块，按服装色 / 肤色 / 肢段复用，超过上限淘汰旧块；不会逐帧重建全身图集。
+- 全五服装均用 9 个 `Rope`（8 肢段 + 1 脊柱躯干，每网格 `SKIN_ROWS * 4 = 40` 顶点）替代原刚性 Image，每人仍严格维持 19 个 `HUMANOID_PARTS`（实战隐藏 `previewGun`，四人共 72 个可见部件、87 个场景对象，其中 36 个 WebGL `Rope`）。
+- 沿用 1200 × 1152 图集、最多 8 套外观缓存；图集 key 统一升级至 `humanoid-rig-v4` / `cowboy-rig-v4` / `look-v7`，无需第二套全身蒙皮图集。
+- 编辑器小裁片缓存上限 96 块（LRU），按 `v4-outfit-color-skin-part` 复用，淘汰最久未用裁片。
 - 暂停使用零视觉步长冻结骨链和顶点；复活重建角色视觉动作，重赛和场景销毁释放 Images、Ropes 和外观图集。
 - Phaser **Canvas 游戏渲染器**不支持 Rope，使用刚性 Image 回退；浏览器 Canvas **外观预览**则使用自制三角形变形，二者应区分。正常 WebGL 实战已验收。
 - Rope 会增加渲染批次。对象数稳定不代表性能预算已达标；参考设备四人 FPS、GPU 和长时内存仍待测。

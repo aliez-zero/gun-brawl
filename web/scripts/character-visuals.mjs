@@ -30,29 +30,35 @@ try {
       }
       if (occupied<200) errors.push(`${label}: empty drawing`);
     };
-    const frameCanvas=document.createElement('canvas'); frameCanvas.width=CHARACTER_FRAME.width; frameCanvas.height=CHARACTER_FRAME.height;
+    const { width, height, scale, feet } = CHARACTER_FRAME;
+    const { columns } = CHARACTER_ANIMATION;
+    const frameCanvas=document.createElement('canvas'); frameCanvas.width=width; frameCanvas.height=height;
     const frameContext=frameCanvas.getContext('2d');
+    const fitCharacter = () => {
+      frameContext.translate(width / 2, height * feet);
+      frameContext.scale(scale, scale);
+    };
     for (const preset of APPEARANCE_PRESETS) {
       const atlas=createCharacterAtlas(preset.appearance); atlases.push(atlas);
       if (atlas.width>4096 || atlas.height>4096) errors.push(`${preset.id}: oversized atlas`);
       for (let f=0;f<CHARACTER_ANIMATION.frames;f++) {
         frameContext.clearRect(0,0,frameCanvas.width,frameCanvas.height);
-        frameContext.drawImage(atlas,f%CHARACTER_ANIMATION.columns*CHARACTER_FRAME.width,Math.floor(f/CHARACTER_ANIMATION.columns)*CHARACTER_FRAME.height,CHARACTER_FRAME.width,CHARACTER_FRAME.height,0,0,CHARACTER_FRAME.width,CHARACTER_FRAME.height);
+        frameContext.drawImage(atlas,f%columns*width,Math.floor(f/columns)*height,width,height,0,0,width,height);
         inspect(frameCanvas,`${preset.id} frame ${f}`); checkedFrames++;
       }
       for (const hat of HEADWEAR) for (const outfit of APPEARANCE_PRESETS) {
         for (const frame of [0, 6, 12, 14, 18]) {
           frameContext.clearRect(0,0,frameCanvas.width,frameCanvas.height);
-          frameContext.save(); frameContext.translate(120,264); frameContext.scale(3,3);
+          frameContext.save(); fitCharacter();
           paintCharacter(frameContext,{...preset.appearance,hat:hat.id,outfit:outfit.id},characterPoseForFrame(frame),false); frameContext.restore();
           inspect(frameCanvas,`${preset.id}/${hat.id}/${outfit.id}/${frame}`); mixedFrames++;
         }
         mixes++;
       }
       frameContext.clearRect(0,0,frameCanvas.width,frameCanvas.height);
-      frameContext.save(); frameContext.translate(120,264); frameContext.scale(3,3);
+      frameContext.save(); fitCharacter();
       paintCharacter(frameContext,{...preset.appearance,hat:'none',outfit:'cowboy',color:0xb8663d,skin:0xe7b58e},{},false); frameContext.restore();
-      faces.push(hash(frameContext.getImageData(78,38,94,92).data));
+      faces.push(hash(frameContext.getImageData(78, height * feet - 226, 94, 92).data));
     }
     document.head.insertAdjacentHTML('beforeend', `<style>*{box-sizing:border-box}body{margin:0;background:#101b22;color:#e8ecdf;font:14px "Microsoft YaHei",sans-serif}main{padding:28px}header{display:flex;justify-content:space-between;border-bottom:1px solid #43535b;padding-bottom:20px;margin-bottom:20px}.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}article{background:#24353e;border:1px solid #43535b;padding:16px}h2{font-size:20px;margin:0 0 10px}small{font-size:10px;color:#aec1bd;display:block;height:23px}canvas{display:block;width:100%}.poses{margin-top:15px;padding-top:15px;border-top:1px solid #43535b}.caption{font-size:11px;color:#a6b9b8;margin:10px 0}.film{display:none;grid-template-columns:repeat(11,1fr);gap:4px}.film canvas{background:#24353e}.film label{display:block;font-size:10px;color:#aec1bd;text-align:center;margin-top:5px}</style>`);
     document.body.innerHTML='<main><header><b>GUN BRAWL / CHARACTER STUDY</b><span>五位角色 · 自然人体与连续骨架</span></header><div class="cards"></div><div class="film"></div></main>';
@@ -68,8 +74,8 @@ try {
         if (name==='silhouette') { ctx.globalCompositeOperation='source-in';ctx.fillStyle='#070c12';ctx.fillRect(0,0,540,230); }
       }
       for (let f=0;f<CHARACTER_ANIMATION.frames;f++) {
-        const cell=document.createElement('div'); const canvas=document.createElement('canvas');canvas.width=160;canvas.height=192;
-        canvas.getContext('2d').drawImage(atlases[index],f%8*240,Math.floor(f/8)*288,240,288,0,0,160,192);
+        const cell=document.createElement('div'); const canvas=document.createElement('canvas');canvas.width=160;canvas.height=height*160/width;
+        canvas.getContext('2d').drawImage(atlases[index],f%columns*width,Math.floor(f/columns)*height,width,height,0,0,canvas.width,canvas.height);
         cell.append(canvas);const label=document.createElement('label');label.textContent=`${preset.name} / ${f}`;cell.append(label);document.querySelector('.film').append(cell);
       }
     }
