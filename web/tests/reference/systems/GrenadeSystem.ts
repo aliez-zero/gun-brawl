@@ -1,4 +1,4 @@
-import { BOMB } from '../../../src/game/core/constants';
+import { BOMB, bombChainMultiplier } from '../../../src/game/core/constants';
 import type { ActorInput, ActorState, BattleEvent, Bomb, MatchState, Platform } from '../../../src/game/core/types';
 import { applyExplosionHits, ExplosionSystem } from './ExplosionSystem';
 
@@ -108,19 +108,32 @@ export class GrenadeSystem {
   }
 
   private explode(state: MatchState, bomb: Bomb, events: BattleEvent[]): void {
+    const owner = state.actors.find((actor) => actor.config.id === bomb.owner);
+    let step = 0;
+    if (owner) {
+      const withinWindow = owner.lastBombExplosionAt !== null
+        && state.elapsed - owner.lastBombExplosionAt <= BOMB.chainWindow + 1e-9;
+      const nextChain = withinWindow ? owner.bombChain + 1 : 1;
+      owner.bombChain = nextChain;
+      owner.lastBombExplosionAt = state.elapsed;
+      step = nextChain - 1;
+    }
+    const radiusMultiplier = bombChainMultiplier(step, BOMB.chainRadiusStep, BOMB.chainDecay);
+    const powerMultiplier = bombChainMultiplier(step, BOMB.chainPowerStep, BOMB.chainDecay);
+    const radius = BOMB.radius * radiusMultiplier;
     const request = {
       ownerId: bomb.owner,
       source: 'bomb' as const,
       center: { ...bomb.position },
-      radius: BOMB.radius,
-      centerImpulse: BOMB.centerImpulse,
-      edgeImpulse: BOMB.edgeImpulse,
+      radius,
+      centerImpulse: BOMB.centerImpulse * powerMultiplier,
+      edgeImpulse: BOMB.edgeImpulse * powerMultiplier,
     };
     const hits = this.explosions.resolve(state, request);
     applyExplosionHits(state, request, hits, events);
     events.push({
       type: 'explosion', source: 'bomb', ownerId: bomb.owner,
-      position: { ...bomb.position }, radius: BOMB.radius,
+      position: { ...bomb.position }, radius,
     });
   }
 }

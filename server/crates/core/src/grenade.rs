@@ -1,7 +1,7 @@
 //! Bomb runtime, port of `web/tests/reference/systems/GrenadeSystem.ts`.
 
 use crate::combat::{apply_explosion_hits, resolve_explosion};
-use crate::constants::BOMB;
+use crate::constants::{bomb_chain_multiplier, BOMB};
 use crate::types::{
     ActorState, ActorStatus, BattleEvent, Bomb, ExplosionRequest, ExplosionSource, InputTable,
     MapDef, MatchState, Platform, Vec2,
@@ -135,13 +135,34 @@ fn explode_bomb(
     bomb: &Bomb,
     events: &mut Vec<BattleEvent>,
 ) {
+    let step = if let Some(owner) = actors
+        .iter_mut()
+        .find(|actor| actor.config.id == bomb.owner)
+    {
+        let within_window = owner
+            .last_bomb_explosion_at
+            .is_some_and(|at| elapsed - at <= BOMB.chain_window + 1e-9);
+        let next_chain = if within_window {
+            owner.bomb_chain.saturating_add(1)
+        } else {
+            1
+        };
+        owner.bomb_chain = next_chain;
+        owner.last_bomb_explosion_at = Some(elapsed);
+        next_chain - 1
+    } else {
+        0
+    };
+    let radius_multiplier = bomb_chain_multiplier(step, BOMB.chain_radius_step, BOMB.chain_decay);
+    let power_multiplier = bomb_chain_multiplier(step, BOMB.chain_power_step, BOMB.chain_decay);
+    let radius = BOMB.radius * radius_multiplier;
     let request = ExplosionRequest {
         owner: bomb.owner,
         source: ExplosionSource::Bomb,
         center: bomb.position,
-        radius: BOMB.radius,
-        center_impulse: BOMB.center_impulse,
-        edge_impulse: BOMB.edge_impulse,
+        radius,
+        center_impulse: BOMB.center_impulse * power_multiplier,
+        edge_impulse: BOMB.edge_impulse * power_multiplier,
         direction: None,
     };
     let hits = resolve_explosion(map, actors, &request);
@@ -150,7 +171,7 @@ fn explode_bomb(
         source: ExplosionSource::Bomb,
         owner: bomb.owner,
         position: bomb.position,
-        radius: BOMB.radius,
+        radius,
     });
 }
 
@@ -197,4 +218,191 @@ pub fn update_grenades(
         }
     }
     *bombs = survivors;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::constants::{ACTOR_HEIGHT, FIXED_STEP};
+    use crate::types::{
+        ActorConfig, Bounds, Control, DropMode, MapDef, MatchConfig, MatchPhase, PlatformKind,
+        WeaponDef, WeaponId, WeaponTier,
+    };
+    use crate::Simulation;
+
+    fn test_sim() -> Simulation {
+        let map = MapDef {
+            id: "bomb-stack".into(),
+            name: "bomb-stack".into(),
+            width: 1000.0,
+            height: 700.0,
+            spawns: vec![Vec2 { x: 200.0, y: 500.0 }, Vec2 { x: 600.0, y: 500.0 }],
+            drop_points: vec![],
+            bounds: Bounds {
+                left: -100.0,
+                right: 1100.0,
+                top: -200.0,
+                bottom: 700.0,
+            },
+            platforms: vec![Platform {
+                id: 0,
+                x: 0.0,
+                y: 500.0,
+                width: 1000.0,
+                height: 40.0,
+                kind: PlatformKind::Solid,
+            }],
+            theme: None,
+        };
+        let weapons = vec![WeaponDef {
+            id: "pistol".into(),
+            name: "P92".into(),
+            family: None,
+            tier: WeaponTier::Standard,
+            interval: 0.3,
+            projectile_speed: 1200.0,
+            range: 750.0,
+            knockback: 360.0,
+            recoil: 12.0,
+            recoil_y: None,
+            pellets: 1,
+            spread_radians: 0.0,
+            max_ammo: None,
+            reserve_ammo: None,
+            reload_time: None,
+            impulse_cap: None,
+            explosion: None,
+            muzzle: crate::types::Muzzle { x: 30.0, y: -43.0 },
+        }];
+        let config = MatchConfig {
+            mode: crate::types::GameMode::LocalDuel,
+            seed: 7,
+            map,
+            actors: vec![
+                ActorConfig {
+                    id: 0,
+                    name: "P1".into(),
+                    color: 0xffffff,
+                    control: Control::Human(1),
+                },
+                ActorConfig {
+                    id: 1,
+                    name: "P2".into(),
+                    color: 0xffffff,
+                    control: Control::Human(2),
+                },
+            ],
+            stocks: 3,
+            duration: 90.0,
+            countdown: 0.0,
+            starting_weapon: 0 as WeaponId,
+            pistol: 0 as WeaponId,
+            weapons,
+            drop_mode: DropMode::None,
+        };
+        let mut sim = Simulation::new(config, vec![]);
+        sim.state.phase = MatchPhase::Playing;
+        for actor in &mut sim.state.actors {
+            actor.protection_remaining = 0.0;
+        }
+        sim
+    }
+
+    #[test]
+    fn initial_bombs_and_decaying_consecutive_blast_stacking() {
+        let mut sim = test_sim();
+        assert_eq!(BOMB.per_life, 10);
+        assert_eq!(sim.state.actors[0].bombs_remaining, 10);
+
+        let mut radii = Vec::new();
+        let mut impulses = Vec::new();
+        let empty: InputTable = [None; 4];
+        for step in 0..4u32 {
+            sim.state.actors[0].position = Vec2 { x: 100.0, y: 500.0 };
+            sim.state.actors[1].position = Vec2 { x: 600.0, y: 500.0 };
+            sim.state.actors[1].impulse = Vec2::ZERO;
+            sim.state.actors[1].move_velocity = 0.0;
+            sim.state.actors[1].vertical_velocity = 0.0;
+            sim.state.bombs.push(Bomb {
+                id: 100 + step,
+                owner: 0,
+                position: Vec2 {
+                    x: 500.0,
+                    y: 500.0 - ACTOR_HEIGHT / 2.0,
+                },
+                previous: Vec2 {
+                    x: 500.0,
+                    y: 500.0 - ACTOR_HEIGHT / 2.0,
+                },
+                velocity: Vec2::ZERO,
+                fuse_remaining: 0.01,
+                radius: BOMB.body_radius,
+            });
+            sim.step(FIXED_STEP, &empty);
+            let events = sim.drain_events();
+            let radius = events
+                .iter()
+                .find_map(|event| match *event {
+                    BattleEvent::Explosion { radius, .. } => Some(radius),
+                    _ => None,
+                })
+                .expect("explosion event");
+            radii.push(radius);
+            let imp = sim.state.actors[1].impulse;
+            impulses.push(imp.x.hypot(imp.y));
+            sim.state.actors[1].impulse = Vec2::ZERO;
+            for _ in 0..30 {
+                sim.step(FIXED_STEP, &empty);
+            }
+        }
+
+        assert!((radii[0] - BOMB.radius).abs() < 1e-6);
+        for i in 1..radii.len() {
+            assert!(radii[i] > radii[i - 1]);
+            assert!(impulses[i] > impulses[i - 1]);
+        }
+        let r_gain1 = radii[1] - radii[0];
+        let r_gain2 = radii[2] - radii[1];
+        let r_gain3 = radii[3] - radii[2];
+        assert!(r_gain2 < r_gain1 && r_gain3 < r_gain2);
+        assert!(((r_gain2 / r_gain1) - BOMB.chain_decay).abs() < 1e-6);
+        assert!(((r_gain3 / r_gain2) - BOMB.chain_decay).abs() < 1e-6);
+
+        let p_gain1 = impulses[1] - impulses[0];
+        let p_gain2 = impulses[2] - impulses[1];
+        let p_gain3 = impulses[3] - impulses[2];
+        assert!(p_gain2 < p_gain1 && p_gain3 < p_gain2);
+
+        // Wait past chain_window and confirm stack resets.
+        for _ in 0..140 {
+            sim.step(FIXED_STEP, &empty);
+        }
+        sim.state.actors[1].position = Vec2 { x: 600.0, y: 500.0 };
+        sim.state.actors[1].impulse = Vec2::ZERO;
+        sim.state.bombs.push(Bomb {
+            id: 200,
+            owner: 0,
+            position: Vec2 {
+                x: 500.0,
+                y: 500.0 - ACTOR_HEIGHT / 2.0,
+            },
+            previous: Vec2 {
+                x: 500.0,
+                y: 500.0 - ACTOR_HEIGHT / 2.0,
+            },
+            velocity: Vec2::ZERO,
+            fuse_remaining: 0.01,
+            radius: BOMB.body_radius,
+        });
+        sim.step(FIXED_STEP, &empty);
+        let events = sim.drain_events();
+        let reset_radius = events
+            .iter()
+            .find_map(|event| match *event {
+                BattleEvent::Explosion { radius, .. } => Some(radius),
+                _ => None,
+            })
+            .expect("reset explosion");
+        assert!((reset_radius - BOMB.radius).abs() < 1e-6);
+    }
 }

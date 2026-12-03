@@ -176,6 +176,8 @@ export interface ActorState {
   weapon: WeaponInstance;
   bombsRemaining: number;
   bombCooldown: number;
+  bombChain: number;
+  lastBombExplosionAt: number | null;
   lastHit: { by: string; at: number } | null;
   stats: { knockouts: number; falls: number; selfFalls: number };
 }

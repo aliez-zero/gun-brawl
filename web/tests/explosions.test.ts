@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
 import { BattleSimulation } from './reference/core/BattleSimulation';
-import { ACTOR_HEIGHT, BOMB, FIXED_STEP } from '../src/game/core/constants';
+import { ACTOR_HEIGHT, BOMB, bombChainMultiplier, FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import type { Bomb, ExplosionRequest, MapDefinition, MatchConfig, Platform } from '../src/game/core/types';
 import { applyExplosionHits, ExplosionSystem } from './reference/systems/ExplosionSystem';
@@ -126,7 +126,7 @@ describe('T02 bomb runtime', () => {
     const events = simulation.drainEvents();
 
     expect(simulation.state.bombs).toHaveLength(1);
-    expect(p1.bombsRemaining).toBe(1);
+    expect(p1.bombsRemaining).toBe(BOMB.perLife - 1);
     expect(p1.bombCooldown).toBeCloseTo(0.6);
     expect(p1.protectionRemaining).toBe(0);
     const bomb = simulation.state.bombs[0]!;
@@ -145,7 +145,7 @@ describe('T02 bomb runtime', () => {
     idle(simulation, 37);
     pressBomb(simulation);
     expect(simulation.state.bombs).toHaveLength(2);
-    expect(p1.bombsRemaining).toBe(0);
+    expect(p1.bombsRemaining).toBe(BOMB.perLife - 2);
   });
 
   it('denies more than two active bombs and reports an empty bomb event', () => {
@@ -333,5 +333,68 @@ describe('T02 bomb runtime', () => {
     expect(runBlast(16)).toBeGreaterThan(640);
     // Edge detonation still shoves the target meaningfully instead of tickling them.
     expect(runBlast(BOMB.radius - 10)).toBeGreaterThan(220);
+  });
+
+  it('starts every life with 10 bombs and stacks consecutive bomb radius and power with decaying gains', () => {
+    const simulation = active();
+    const [p1, p2] = simulation.state.actors;
+    expect(BOMB.perLife).toBe(10);
+    expect(p1!.bombsRemaining).toBe(10);
+
+    const radii: number[] = [];
+    const impulses: number[] = [];
+    for (let blast = 0; blast < 4; blast++) {
+      p1!.position = { x: 100, y: 500 };
+      p2!.position = { x: 600, y: 500 };
+      p2!.impulse = { x: 0, y: 0 };
+      p2!.moveVelocity = 0;
+      p2!.verticalVelocity = 0;
+      p1!.protectionRemaining = 0;
+      p2!.protectionRemaining = 0;
+      addBomb(simulation, 'p1', 500, 500 - ACTOR_HEIGHT / 2, 0.01);
+      simulation.step(FIXED_STEP, new Map());
+      const explosion = simulation.drainEvents().find((event) => event.type === 'explosion');
+      expect(explosion?.type).toBe('explosion');
+      if (explosion?.type === 'explosion') radii.push(explosion.radius);
+      impulses.push(Math.hypot(p2!.impulse.x, p2!.impulse.y));
+      // Keep p2 from flying off the small test arena during the 0.5 s gap between blasts.
+      p2!.impulse = { x: 0, y: 0 };
+      // Advance 0.5 s (< chainWindow) before the next consecutive blast.
+      idle(simulation, 30);
+    }
+
+    expect(radii[0]).toBeCloseTo(BOMB.radius, 5);
+    for (let i = 1; i < radii.length; i++) {
+      expect(radii[i]).toBeGreaterThan(radii[i - 1]!);
+      expect(impulses[i]).toBeGreaterThan(impulses[i - 1]!);
+      expect(radii[i]).toBeCloseTo(BOMB.radius * bombChainMultiplier(i, BOMB.chainRadiusStep), 5);
+    }
+    // Incremental gains strictly decay with each additional stacked blast.
+    const rGain1 = radii[1]! - radii[0]!;
+    const rGain2 = radii[2]! - radii[1]!;
+    const rGain3 = radii[3]! - radii[2]!;
+    expect(rGain2).toBeLessThan(rGain1);
+    expect(rGain3).toBeLessThan(rGain2);
+    expect(rGain2 / rGain1).toBeCloseTo(BOMB.chainDecay, 5);
+    expect(rGain3 / rGain2).toBeCloseTo(BOMB.chainDecay, 5);
+
+    const pGain1 = impulses[1]! - impulses[0]!;
+    const pGain2 = impulses[2]! - impulses[1]!;
+    const pGain3 = impulses[3]! - impulses[2]!;
+    expect(pGain2).toBeLessThan(pGain1);
+    expect(pGain3).toBeLessThan(pGain2);
+
+    // Waiting past chainWindow resets the stack back to base radius and power.
+    idle(simulation, Math.ceil((BOMB.chainWindow + 0.2) / FIXED_STEP));
+    p2!.position = { x: 600, y: 500 };
+    p2!.impulse = { x: 0, y: 0 };
+    addBomb(simulation, 'p1', 500, 500 - ACTOR_HEIGHT / 2, 0.01);
+    simulation.step(FIXED_STEP, new Map());
+    const resetExplosion = simulation.drainEvents().find((event) => event.type === 'explosion');
+    expect(resetExplosion?.type).toBe('explosion');
+    if (resetExplosion?.type === 'explosion') {
+      expect(resetExplosion.radius).toBeCloseTo(BOMB.radius, 5);
+    }
+    expect(Math.hypot(p2!.impulse.x, p2!.impulse.y)).toBeCloseTo(impulses[0]!, 5);
   });
 });

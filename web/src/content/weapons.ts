@@ -220,40 +220,18 @@ export const WEAPON_ROLES: Readonly<Record<(typeof ARMORY_IDS)[number], string>>
 };
 
 /**
- * World-space muzzle position relative to the actor's feet, facing right.
- * Values are derived from the 160x80 art: grip (46,46), muzzle x 145-158,
- * y 31-35, converted through each model's display scale. Matching these to the
- * rendered tip is what makes the tracer/flash leave the barrel instead of the
- * chest.
+ * Unified world-space firing origin relative to the actor's feet, facing right.
+ * Every weapon spawns projectiles from this exact same point for consistent
+ * ballistics and point-blank hit registration; HumanoidWeaponPose aligns every
+ * weapon's resting barrel centerline to UNIFIED_MUZZLE.y (-43).
  */
 export interface MuzzleOffset { x: number; y: number }
 
-const FAMILY_MUZZLE: Record<string, MuzzleOffset> = {
-  pistol: { x: 36, y: -38 },
-  smg: { x: 48, y: -38 },
-  rifle: { x: 70, y: -38 },
-  shotgun: { x: 72, y: -38 },
-  sniper: { x: 79, y: -39 },
-  rocket: { x: 75, y: -38 },
-  gatling: { x: 78, y: -39 },
-  cannon: { x: 84, y: -39 },
-};
-
-const MODEL_MUZZLE: Readonly<Partial<Record<WeaponId, MuzzleOffset>>> = {
-  p1911: { x: 38, y: -38 }, deagle: { x: 43, y: -38 },
-  ump45: { x: 48, y: -38 }, vector: { x: 44, y: -38 }, uzi: { x: 38, y: -38 },
-  m416: { x: 70, y: -38 }, akm: { x: 70, y: -38 }, 'scar-l': { x: 73, y: -38 },
-  s686: { x: 67, y: -38 }, s1897: { x: 73, y: -38 }, s12k: { x: 63, y: -38 },
-  kar98k: { x: 79, y: -39 }, m24: { x: 79, y: -39 }, awm: { x: 80, y: -39 },
-  rpg7: { x: 75, y: -38 }, at4: { x: 78, y: -38 },
-};
+export const UNIFIED_MUZZLE: Readonly<MuzzleOffset> = { x: 30, y: -43 };
 
 /** Facing-right muzzle offset from the actor's feet; mirror x for facing left. */
-export function weaponMuzzle(id: WeaponId): MuzzleOffset {
-  const model = MODEL_MUZZLE[id];
-  if (model) return { ...model };
-  const family = getWeapon(id).family ?? id;
-  return { ...(FAMILY_MUZZLE[family] ?? FAMILY_MUZZLE.pistol!) };
+export function weaponMuzzle(_id: WeaponId): MuzzleOffset {
+  return { ...UNIFIED_MUZZLE };
 }
 
 /** One trigger's total impulse, counting pellets or the explosion center. */

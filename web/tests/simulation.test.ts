@@ -273,7 +273,7 @@ describe('fixed-step integration', () => {
       hits += events.filter((event) => event.type === 'hit' && event.actorId === 'bot').length;
     }
     expect(hits).toBeGreaterThan(1);
-    expect(hits).toBeLessThanOrEqual(16);
+    expect(hits).toBeLessThanOrEqual(20);
     expect(runner.state.actors[0]!.stats.knockouts).toBeGreaterThan(0);
     expect(runner.state.actors[1]!.stocks).toBeLessThan(3);
   });

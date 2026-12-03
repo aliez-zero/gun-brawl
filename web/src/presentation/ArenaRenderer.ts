@@ -11,7 +11,7 @@ import { HumanoidMotion, mountedWeaponMuzzle, previewHumanoidPose } from './char
 import type { HumanoidPose, WeaponMount } from './characters/HumanoidRig';
 import { HumanoidView } from './characters/HumanoidView';
 
-interface Effect extends Vec2 { life: number; kind: 'hit' | 'shot' | 'respawn'; weaponId?: WeaponId; actorId?: string; placed?: boolean }
+interface Effect extends Vec2 { life: number; kind: 'hit' | 'shot' | 'respawn'; weaponId?: WeaponId; actorId?: string; facing?: -1 | 1; placed?: boolean }
 interface CharacterView { rig?: HumanoidView; label: Phaser.GameObjects.Text }
 
 interface TrailStyle { width: number; length: number; color: number; glow: number; glowWidth: number; glowAlpha: number }
@@ -180,7 +180,23 @@ export class ArenaRenderer {
       // Never draw the trail behind the muzzle on the first frame after firing.
       const origin = projectile.origin ?? projectile.position;
       const travel = Math.hypot(x - origin.x, y - origin.y);
-      const back = Math.min(style.length, travel);
+      let visualTravel = travel;
+      const owner = state.actors.find((entry) => entry.config.id === projectile.owner);
+      const mount = this.weaponMounts.get(projectile.owner);
+      if (
+        owner && owner.status === 'alive' && mount
+        && owner.facing === projectile.direction
+        && owner.weapon.definition.id === projectile.weaponId
+        && travel < 96
+      ) {
+        const tip = mountedWeaponMuzzle(mount, projectile.weaponId, owner.facing);
+        if ((tip.x - origin.x) * projectile.direction > 0) {
+          const pastTip = (x - tip.x) * projectile.direction;
+          if (pastTip < 0) continue;
+          visualTravel = Math.min(travel, pastTip / Math.max(0.25, Math.abs(dx)));
+        }
+      }
+      const back = Math.min(style.length, visualTravel);
       if (family === 'rocket') {
         // Sculpted warhead silhouette with stabilizing tail fins and layered exhaust plume.
         const px = -dy;
@@ -226,6 +242,7 @@ export class ArenaRenderer {
     for (const effect of this.effects) {
       if (effect.kind === 'shot' && !effect.placed) {
         const actor = state.actors.find((entry) => entry.config.id === effect.actorId);
+        if (actor) effect.facing = actor.facing;
         const mount = effect.actorId ? this.weaponMounts.get(effect.actorId) : undefined;
         if (mount && actor && actor.weapon.definition.id === (effect.weaponId ?? 'pistol')) {
           Object.assign(effect, mountedWeaponMuzzle(mount, effect.weaponId ?? 'pistol', actor.facing));
@@ -251,21 +268,22 @@ export class ArenaRenderer {
       : Math.max(0.85, Math.min(1.8, Math.sqrt(weaponBurstImpulse(weapon) / 500)));
     radius *= flashBoost;
     const color = effect.weaponId === 'cannon' ? 0xff7d8f : family === 'rocket' ? 0xffc45c : 0xffe7a3;
+    const dir = effect.facing ?? 1;
     g.lineStyle(2, color, opacity);
     if (family === 'shotgun') {
-      for (let i = -2; i <= 2; i++) g.lineBetween(effect.x, effect.y, effect.x + radius * 1.3, effect.y + i * radius * 0.3);
+      for (let i = -2; i <= 2; i++) g.lineBetween(effect.x, effect.y, effect.x + dir * radius * 1.3, effect.y + i * radius * 0.3);
       return;
     }
     if (family === 'sniper') {
-      g.lineBetween(effect.x - radius * 2, effect.y, effect.x + radius * 1.6, effect.y);
+      g.lineBetween(effect.x - dir * radius * 2, effect.y, effect.x + dir * radius * 1.6, effect.y);
       g.lineStyle(1, color, opacity * 0.6);
-      g.lineBetween(effect.x, effect.y - radius * 0.5, effect.x + radius, effect.y + radius * 0.4);
+      g.lineBetween(effect.x, effect.y - radius * 0.5, effect.x + dir * radius, effect.y + radius * 0.4);
       return;
     }
     if (family === 'rocket') {
       g.lineStyle(3, 0xffb84f, opacity * 0.8);
-      g.strokeCircle(effect.x - radius * 0.5, effect.y + radius * 0.4, radius * 0.8);
-      g.lineBetween(effect.x - radius * 1.8, effect.y + radius * 0.7, effect.x - radius * 0.2, effect.y);
+      g.strokeCircle(effect.x - dir * radius * 0.5, effect.y + radius * 0.4, radius * 0.8);
+      g.lineBetween(effect.x - dir * radius * 1.8, effect.y + radius * 0.7, effect.x - dir * radius * 0.2, effect.y);
       return;
     }
     if (family === 'gatling' || family === 'cannon') {

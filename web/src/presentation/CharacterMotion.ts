@@ -75,7 +75,7 @@ export function weaponPose(actor: Readonly<ActorState>): { rotation: number; alp
   const sinceShot = actor.weapon.definition.interval - actor.fireCooldown;
   const recoil = actor.fireCooldown > 0 && sinceShot >= 0 ? Math.max(0, Math.min(1, 1 - sinceShot / 0.11)) : 0;
   return {
-    rotation: (-reloadTilt - recoil * 0.08) * actor.facing,
+    rotation: (-reloadTilt - recoil * 0.025) * actor.facing,
     alpha: actor.protectionRemaining > 0 ? 0.78 : 1,
     x: reloadWave * motion.x * modelWeight - recoil * 1.6,
     y: reloadWave * motion.y * modelWeight,

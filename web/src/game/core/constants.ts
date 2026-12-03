@@ -18,7 +18,7 @@ export const RESPAWN_DELAY = 1;
 export const PROTECTION_TIME = 1.5;
 export const HIT_CREDIT_WINDOW = 5;
 export const BOMB = {
-  perLife: 2,
+  perLife: 10,
   cooldown: 0.6,
   maxActive: 2,
   // Short fuse so the throw is a commit: you cannot throw and walk away from it.
@@ -26,6 +26,11 @@ export const BOMB = {
   radius: 215,
   centerImpulse: 1850,
   edgeImpulse: 620,
+  // Consecutive bomb blasts within chainWindow stack both power and radius with geometric decay.
+  chainWindow: 2.0,
+  chainPowerStep: 0.28,
+  chainRadiusStep: 0.20,
+  chainDecay: 0.65,
   gravity: 1400,
   throwVelocityX: 380,
   throwVelocityY: -380,
@@ -35,3 +40,13 @@ export const BOMB = {
   bodyRadius: 10,
   minBounceSpeed: 40,
 } as const;
+
+export function bombChainMultiplier(step: number, baseStep: number, decay: number = BOMB.chainDecay): number {
+  let bonus = 0;
+  let factor = 1;
+  for (let i = 0; i < step; i++) {
+    bonus += baseStep * factor;
+    factor *= decay;
+  }
+  return 1 + bonus;
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDeepSeekMatchConfig } from '../src/content/matches';
 import { createObservation, parseExternalAction, MAX_OBSERVATION_AGE, MAX_RECENT_ACTIONS } from '../src/game/ai/external/Protocol';
 import { MatchRunner } from './reference/core/MatchRunner';
+import { BOMB } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import { DeepSeekClient } from '../src/adapters/ai/DeepSeekClient';
 import type { DeepSeekSession, DeepSeekStatus } from '../src/adapters/ai/DeepSeekClient';
@@ -35,7 +36,7 @@ describe('external direct control', () => {
     for (let f = 0; f < 40; f++) events.push(...runner.advance(1000 / 60, idleInput));
     expect(actor.position.x).toBeGreaterThan(x);
     expect(actor.jumpsRemaining).toBe(1);
-    expect(actor.bombsRemaining).toBe(1);
+    expect(actor.bombsRemaining).toBe(BOMB.perLife - 1);
     expect(events.filter((e) => e.type === 'bomb')).toHaveLength(1);
     expect(events.filter((e) => e.type === 'shot' && e.actorId === 'deepseek')).toHaveLength(1);
     expect(actor.moveVelocity).toBe(0);

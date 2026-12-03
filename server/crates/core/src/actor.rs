@@ -46,6 +46,8 @@ pub fn create_actor(
         weapon: create_weapon_instance(starting, starting_definition),
         bombs_remaining: BOMB.per_life,
         bomb_cooldown: 0.0,
+        bomb_chain: 0,
+        last_bomb_explosion_at: None,
         last_hit: None,
         stats: Stats::default(),
     }

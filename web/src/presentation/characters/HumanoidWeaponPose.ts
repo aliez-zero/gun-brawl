@@ -1,7 +1,7 @@
-import { getWeapon } from '../../content/weapons';
+import { getWeapon, UNIFIED_MUZZLE } from '../../content/weapons';
 import type { Vec2, WeaponId } from '../../game/core/types';
 import { CHARACTER_GRIP } from '../CharacterMotion';
-import { WEAPON_ART, weaponDisplayScale } from '../WeaponArt';
+import { WEAPON_ART, weaponArtMuzzleOffset, weaponDisplayScale } from '../WeaponArt';
 import { supportGrip } from '../WeaponSupport';
 import { clamp01, offset, rotate, solveLimb } from './RigMath';
 import { HUMAN_HIP_HEIGHT } from './HumanAnatomy';
@@ -39,11 +39,13 @@ interface WeaponPoseInput {
  * - Pistols sit forward in a crisp chest-level shooting extension
  * - Rifles / snipers seat cleanly against the front shoulder pocket below the jawline (never clipping the face)
  * - Heavy weapons brace low at the ribs with counterbalance
+ * Vertical rest position is derived per-weapon from UNIFIED_MUZZLE.y so every barrel centerline matches the firing line.
  */
 const CARRY = {
-  pistol: { x: -4.2, y: -12.5, runningTilt: 0.08, recoilKick: 2.2 },
-  twoHanded: { x: -12.6, y: -11.5, runningTilt: 0.07, recoilKick: 1.5 },
-  heavy: { x: -13.4, y: -8.6, runningTilt: 0.06, recoilKick: 2.4 },
+  pistol: { x: -4.2, runningTilt: 0.08, recoilKick: 2.2 },
+  smg: { x: -9.0, runningTilt: 0.075, recoilKick: 1.7 },
+  twoHanded: { x: -12.6, runningTilt: 0.07, recoilKick: 1.5 },
+  heavy: { x: -13.4, runningTilt: 0.06, recoilKick: 2.4 },
 } as const;
 
 export function humanoidSupportGrip(id: WeaponId): Vec2 | null {
@@ -66,6 +68,14 @@ function mix(a: Vec2, b: Vec2, weight: number): Vec2 {
 function inReach(point: Vec2, shoulder: Vec2, reach: number): Vec2 {
   const length = distance(point, shoulder);
   return length > reach ? mix(shoulder, point, reach / length) : point;
+}
+
+/** Horizontal interval reachable at height y from center with given arm reach. */
+function horizontalReachBounds(y: number, center: Vec2, reach: number): [number, number] | null {
+  const dy = y - center.y;
+  if (Math.abs(dy) >= reach) return null;
+  const dx = Math.sqrt(reach * reach - dy * dy);
+  return [center.x - dx, center.x + dx];
 }
 
 /** Position the whole weapon in the overlap of both arms' reach circles. */
@@ -129,7 +139,7 @@ export function solveHumanoidWeapon(input: WeaponPoseInput) {
   const attachment = humanoidSupportGrip(weaponId);
   const family = getWeapon(weaponId).family ?? weaponId;
   const heavy = family === 'cannon' || family === 'gatling' || family === 'rocket';
-  const carry = heavy ? CARRY.heavy : attachment ? CARRY.twoHanded : CARRY.pistol;
+  const carry = heavy ? CARRY.heavy : family === 'smg' ? CARRY.smg : attachment ? CARRY.twoHanded : CARRY.pistol;
   const step = cycle * Math.PI * 2;
   const running = run * (1 - airWeight);
   const reloadWave = Math.sin(reload * Math.PI);
@@ -137,17 +147,20 @@ export function solveHumanoidWeapon(input: WeaponPoseInput) {
   const baseline = base ?? {
     x: CHARACTER_GRIP.x - recoil * 1.6,
     y: CHARACTER_GRIP.y + reloadWave * 2,
-    rotation: -recoil * 0.08 - reloadWave * 0.4,
+    rotation: -recoil * 0.025 - reloadWave * 0.4,
     alpha: 1,
   };
   const carryTilt = running * carry.runningTilt + airWeight * (0.08 + 0.09 * fallWeight)
     + landing * 0.10 + turn * 0.12;
   const rotation = baseline.rotation + carryTilt * (1 - recoil) - choreo.cantBonus
-    - takeoff * 0.11 - hurt * 0.12 - recoil * 0.04;
+    - takeoff * 0.11 - hurt * 0.12;
+  const artMuzzle = weaponArtMuzzleOffset(weaponId);
+  const restGripY = UNIFIED_MUZZLE.y - artMuzzle.y;
+  const baseYOffset = baseline.y - CHARACTER_GRIP.y;
   const desired = {
     x: baseline.x + carry.x + waist.x + Math.sin(step) * running * 1.3
       - turn * 2.0 - takeoff * 1.6 - recoil * (carry.recoilKick - 1.0) - choreo.rackPull * 1.1,
-    y: baseline.y + carry.y + (waist.y + HUMAN_HIP_HEIGHT) * 0.78
+    y: restGripY + baseYOffset + (waist.y + HUMAN_HIP_HEIGHT) * 0.78
       + Math.cos(step * 2 - 0.3) * running * 0.8 + Math.sin(time * 2.55) * 0.35
       - takeoff * 1.9 + airWeight * fallWeight * 1.8 + landing * 1.8 + turn * 1.5 + hurt * 2.0
       - choreo.seatBump * 1.6,
@@ -158,7 +171,17 @@ export function solveHumanoidWeapon(input: WeaponPoseInput) {
     y: (attachment.y - WEAPON_ART.gripY) * scale,
   }, rotation);
   const supportCenter = gripOffset && { x: supportShoulder.x - gripOffset.x, y: supportShoulder.y - gripOffset.y };
-  const grip = placeGrip(desired, triggerShoulder, supportCenter, upper + lower - 1.0);
+  const reach = upper + lower - 1.0;
+  const trigBounds = horizontalReachBounds(desired.y, triggerShoulder, reach);
+  const suppBounds = supportCenter ? horizontalReachBounds(desired.y, supportCenter, reach) : null;
+  if (trigBounds && (!supportCenter || suppBounds)) {
+    const minX = suppBounds ? Math.max(trigBounds[0], suppBounds[0]) : trigBounds[0];
+    const maxX = suppBounds ? Math.min(trigBounds[1], suppBounds[1]) : trigBounds[1];
+    if (minX <= maxX) {
+      desired.x = Math.max(minX, Math.min(maxX, desired.x));
+    }
+  }
+  const grip = placeGrip(desired, triggerShoulder, supportCenter, reach);
   const trigger = solveLimb(triggerShoulder, grip, upper, lower, 1);
   const weapon = { ...trigger.end, rotation, alpha: baseline.alpha };
 

@@ -64,29 +64,31 @@ type Ctx = CanvasRenderingContext2D;
 interface GunMeta {
   tip: number;
   bore: number;
+  muzzleX?: number;
+  muzzleY?: number;
   accent: string;
 }
 
 const META: Record<WeaponId, GunMeta> = {
-  pistol: { tip: 74, bore: 28, accent: '#e8c56a' },
-  p1911: { tip: 78, bore: 28, accent: '#e8c56a' },
-  deagle: { tip: 86, bore: 27, accent: '#e8c56a' },
+  pistol: { tip: 74, bore: 28, muzzleX: 75.5, accent: '#e8c56a' },
+  p1911: { tip: 78, bore: 28, muzzleX: 79.5, accent: '#e8c56a' },
+  deagle: { tip: 86, bore: 27, muzzleY: 26.25, accent: '#e8c56a' },
   smg: { tip: 114, bore: 30, accent: '#4fc3b1' },
   ump45: { tip: 114, bore: 30, accent: '#4fc3b1' },
   vector: { tip: 106, bore: 29, accent: '#f0a23a' },
   uzi: { tip: 94, bore: 30, accent: '#e05a4f' },
   rifle: { tip: 146, bore: 30, accent: '#f0a23a' },
   m416: { tip: 146, bore: 30, accent: '#f0a23a' },
-  akm: { tip: 144, bore: 30, accent: '#e05a4f' },
+  akm: { tip: 144, bore: 30, muzzleY: 30.3, accent: '#e05a4f' },
   'scar-l': { tip: 148, bore: 30, accent: '#f0a23a' },
-  shotgun: { tip: 148, bore: 30, accent: '#e05a4f' },
-  s686: { tip: 144, bore: 29, accent: '#e05a4f' },
-  s1897: { tip: 148, bore: 29, accent: '#e05a4f' },
-  s12k: { tip: 138, bore: 30, accent: '#e05a4f' },
-  sniper: { tip: 150, bore: 31, accent: '#b48ce0' },
-  kar98k: { tip: 150, bore: 31, accent: '#b48ce0' },
-  m24: { tip: 148, bore: 31, accent: '#b48ce0' },
-  awm: { tip: 150, bore: 31, accent: '#b48ce0' },
+  shotgun: { tip: 148, bore: 30, muzzleY: 25.9, accent: '#e05a4f' },
+  s686: { tip: 144, bore: 29, muzzleY: 27.3, accent: '#e05a4f' },
+  s1897: { tip: 148, bore: 29, muzzleY: 25.9, accent: '#e05a4f' },
+  s12k: { tip: 138, bore: 30, muzzleY: 30.5, accent: '#e05a4f' },
+  sniper: { tip: 150, bore: 31, muzzleY: 26.8, accent: '#b48ce0' },
+  kar98k: { tip: 150, bore: 31, muzzleY: 26.8, accent: '#b48ce0' },
+  m24: { tip: 148, bore: 31, muzzleY: 27.4, accent: '#b48ce0' },
+  awm: { tip: 150, bore: 31, muzzleY: 27.2, accent: '#b48ce0' },
   rocket: { tip: 148, bore: 30, accent: '#f2c94c' },
   rpg7: { tip: 148, bore: 30, accent: '#f2c94c' },
   at4: { tip: 150, bore: 30, accent: '#f2c94c' },
@@ -1621,7 +1623,9 @@ export function weaponFamily(id: WeaponId): WeaponId {
 
 /** Visible barrel tip in world units, measured from the trigger grip. */
 export function weaponArtMuzzleOffset(id: WeaponId): { x: number; y: number } {
-  const { tip, bore } = META[id] ?? META.pistol;
+  const meta = META[id] ?? META.pistol;
+  const tip = meta.muzzleX ?? meta.tip;
+  const bore = meta.muzzleY ?? meta.bore;
   const scale = weaponDisplayScale(id) * SAMPLE;
   return { x: (tip - WEAPON_ART.gripX) * scale, y: (bore - WEAPON_ART.gripY) * scale };
 }

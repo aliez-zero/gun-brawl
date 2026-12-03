@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
-import { ARMORY_WEAPONS, WEAPONS, weaponMuzzle } from '../src/content/weapons';
+import { ARMORY_WEAPONS, UNIFIED_MUZZLE, WEAPONS, weaponMuzzle } from '../src/content/weapons';
 import type { MapDefinition, WeaponId } from '../src/game/core/types';
 import { BattleSimulation } from './reference/core/BattleSimulation';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
+import { mountedWeaponMuzzle, sampleHumanoid, worldWeaponMount } from '../src/presentation/characters/HumanoidRig';
 import { equipWeapon } from './reference/systems/WeaponSystem';
 
 const flatMap: MapDefinition = {
@@ -43,21 +44,30 @@ describe('T01 muzzle alignment', () => {
     ...Object.keys(WEAPONS) as WeaponId[],
   ];
 
-  it('spawns every projectile and shot flash at that weapon muzzle, not a shared chest point', () => {
+  it('fires every weapon from the exact same unified firing origin', () => {
     for (const id of ids) {
       const muzzle = weaponMuzzle(id);
-      expect(muzzle.x, `${id} muzzle x`).toBeGreaterThan(25);
-      // Longer redrawn barrels push the tip out; the ceiling only has to catch
-      // a muzzle that drifts past the character's own silhouette.
-      expect(muzzle.x, `${id} muzzle x`).toBeLessThan(100);
-      expect(muzzle.y, `${id} muzzle y`).toBeGreaterThan(-45);
-      expect(muzzle.y, `${id} muzzle y`).toBeLessThan(-30);
+      expect(muzzle, `${id} unified muzzle`).toEqual(UNIFIED_MUZZLE);
 
       const result = fired(id, 1);
-      expect(result.x, `${id} projectile x`).toBeCloseTo(500 + muzzle.x, 5);
-      expect(result.y, `${id} projectile y`).toBeCloseTo(500 + muzzle.y, 5);
+      expect(result.x, `${id} projectile x`).toBeCloseTo(500 + UNIFIED_MUZZLE.x, 5);
+      expect(result.y, `${id} projectile y`).toBeCloseTo(500 + UNIFIED_MUZZLE.y, 5);
       expect(result.shot.x, `${id} flash x`).toBeCloseTo(result.x, 5);
       expect(result.shot.y, `${id} flash y`).toBeCloseTo(result.y, 5);
+    }
+  });
+
+  it('aligns every weapon resting visual barrel centerline with the unified firing height', () => {
+    for (const id of ids) {
+      const pose = sampleHumanoid({
+        time: 0, cycle: 0, run: 0, airborne: false, falling: false, doubleJump: false,
+        landing: 0, hurt: 0, reload: 0, recoil: 0, weaponId: id,
+      });
+      for (const facing of [-1, 1] as const) {
+        const mount = worldWeaponMount(pose, { x: 500, y: 500 }, facing);
+        const visual = mountedWeaponMuzzle(mount, id, facing);
+        expect(visual.y, `${id} facing ${facing} visual barrel y`).toBeCloseTo(500 + UNIFIED_MUZZLE.y, 1);
+      }
     }
   });
 

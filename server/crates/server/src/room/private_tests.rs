@@ -267,7 +267,10 @@ fn training_credits_all_six_tasks_from_inputs_and_events_and_keeps_progress_on_r
     );
     assert_eq!(reset.actors[0].weapon, awm);
     assert_eq!(reset.actors[1].stocks, 3);
-    assert_eq!(reset.actors[0].bombs, 2);
+    assert_eq!(
+        reset.actors[0].bombs,
+        gunbrawl_core::constants::BOMB.per_life
+    );
     assert!(reset.bombs.is_empty() && reset.projectiles.is_empty() && reset.drops.is_empty());
     assert!(reset.tick > paused.tick);
 }
@@ -342,7 +345,10 @@ fn external_decisions_follow_the_playing_clock_and_invalidate_on_lifecycle_chang
         .accept(&decision(epoch, 1, clock, 3), clock));
     advance(&mut room, 10);
     let actor = &room.simulation.as_ref().unwrap().state.actors[1];
-    assert_eq!(actor.bombs_remaining, 1);
+    assert_eq!(
+        actor.bombs_remaining,
+        gunbrawl_core::constants::BOMB.per_life - 1
+    );
     assert_eq!(actor.move_velocity, 0.0);
     assert!(!room
         .external

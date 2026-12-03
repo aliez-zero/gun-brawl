@@ -17,7 +17,7 @@ export function createActor(
     dropPlatform: null, dropRemaining: 0, stocks, status: 'alive',
     respawnRemaining: 0, protectionRemaining: PROTECTION_TIME, fireCooldown: 0, reloadRemaining: 0,
     weapon: createWeaponInstance(startingWeapon),
-    bombsRemaining: BOMB.perLife, bombCooldown: 0,
+    bombsRemaining: BOMB.perLife, bombCooldown: 0, bombChain: 0, lastBombExplosionAt: null,
     lastHit: null, stats: { knockouts: 0, falls: 0, selfFalls: 0 },
   };
 }

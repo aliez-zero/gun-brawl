@@ -12,8 +12,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 36,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -31,8 +31,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 48,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -50,8 +50,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 70,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -70,8 +70,8 @@
     "spreadRadians": 0.15707963267948966,
     "impulseCap": 1250,
     "muzzle": {
-      "x": 72,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -89,8 +89,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 79,
-      "y": -39
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -113,8 +113,8 @@
       "edgeImpulse": 700
     },
     "muzzle": {
-      "x": 75,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -134,8 +134,8 @@
     "spreadRadians": 0.020943951023931952,
     "impulseCap": 1350,
     "muzzle": {
-      "x": 78,
-      "y": -39
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -155,8 +155,8 @@
     "spreadRadians": 0,
     "impulseCap": 3600,
     "muzzle": {
-      "x": 84,
-      "y": -39
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -176,8 +176,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 38,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -197,8 +197,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 43,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -218,8 +218,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 48,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -239,8 +239,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 44,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -260,8 +260,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 38,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -281,8 +281,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 70,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -302,8 +302,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 70,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -323,8 +323,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 73,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -345,8 +345,8 @@
     "spreadRadians": 0.13962634015954636,
     "impulseCap": 1720,
     "muzzle": {
-      "x": 67,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -367,8 +367,8 @@
     "spreadRadians": 0.12217304763960307,
     "impulseCap": 1800,
     "muzzle": {
-      "x": 73,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -389,8 +389,8 @@
     "spreadRadians": 0.13962634015954636,
     "impulseCap": 1350,
     "muzzle": {
-      "x": 63,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -410,8 +410,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 79,
-      "y": -39
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -431,8 +431,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 79,
-      "y": -39
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -452,8 +452,8 @@
     "pellets": 1,
     "spreadRadians": 0,
     "muzzle": {
-      "x": 80,
-      "y": -39
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -478,8 +478,8 @@
       "edgeImpulse": 700
     },
     "muzzle": {
-      "x": 75,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   },
   {
@@ -504,8 +504,8 @@
       "edgeImpulse": 800
     },
     "muzzle": {
-      "x": 78,
-      "y": -38
+      "x": 30,
+      "y": -43
     }
   }
 ]

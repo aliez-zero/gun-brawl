@@ -73,6 +73,8 @@ export class TrainingSystem {
       actor.reloadRemaining = 0;
       actor.bombCooldown = 0;
       actor.bombsRemaining = BOMB.perLife;
+      actor.bombChain = 0;
+      actor.lastBombExplosionAt = null;
       actor.lastHit = null;
       actor.stats = { knockouts: 0, falls: 0, selfFalls: 0 };
     });

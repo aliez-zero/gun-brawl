@@ -47,6 +47,10 @@ pub struct BombParams {
     pub radius: f64,
     pub center_impulse: f64,
     pub edge_impulse: f64,
+    pub chain_window: f64,
+    pub chain_power_step: f64,
+    pub chain_radius_step: f64,
+    pub chain_decay: f64,
     pub gravity: f64,
     pub throw_velocity_x: f64,
     pub throw_velocity_y: f64,
@@ -58,13 +62,17 @@ pub struct BombParams {
 }
 
 pub const BOMB: BombParams = BombParams {
-    per_life: 2,
+    per_life: 10,
     cooldown: 0.6,
     max_active: 2,
     fuse: 1.0,
     radius: 215.0,
     center_impulse: 1850.0,
     edge_impulse: 620.0,
+    chain_window: 2.0,
+    chain_power_step: 0.28,
+    chain_radius_step: 0.20,
+    chain_decay: 0.65,
     gravity: 1400.0,
     throw_velocity_x: 380.0,
     throw_velocity_y: -380.0,
@@ -74,3 +82,13 @@ pub const BOMB: BombParams = BombParams {
     body_radius: 10.0,
     min_bounce_speed: 40.0,
 };
+
+pub fn bomb_chain_multiplier(step: u8, base_step: f64, decay: f64) -> f64 {
+    let mut bonus = 0.0;
+    let mut factor = 1.0;
+    for _ in 0..step {
+        bonus += base_step * factor;
+        factor *= decay;
+    }
+    1.0 + bonus
+}

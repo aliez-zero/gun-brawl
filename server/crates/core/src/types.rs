@@ -300,6 +300,8 @@ pub struct ActorState {
     pub weapon: WeaponInstance,
     pub bombs_remaining: u8,
     pub bomb_cooldown: f64,
+    pub bomb_chain: u8,
+    pub last_bomb_explosion_at: Option<f64>,
     pub last_hit: Option<LastHit>,
     pub stats: Stats,
 }
