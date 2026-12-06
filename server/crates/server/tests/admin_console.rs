@@ -2,11 +2,15 @@
 
 use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
+use gunbrawl_server::admin::MtlsConfig;
 use gunbrawl_server::{admin, persist, router, AppState};
 use http_body_util::BodyExt;
 use tower::ServiceExt;
 
 const PASSWORD: &str = "test-password-123";
+const MTLS_SECRET: &str = "proxy-secret-0123456789abcdef";
+const MTLS_FINGERPRINT: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+const OTHER_FINGERPRINT: &str = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
 
 async fn body_text(response: axum::response::Response) -> String {
     let bytes = response
@@ -210,4 +214,209 @@ async fn the_weapon_reference_lists_the_content_pack() {
     );
     let first = &state.content().weapons[0];
     assert!(body.contains(&first.name), "should list {}", first.name);
+}
+
+#[tokio::test]
+async fn mtls_pinned_certificate_auto_logs_in_and_issues_session_cookie() {
+    let state = seeded_state().await;
+    state.admin_state().set_mtls(MtlsConfig::new(
+        MTLS_SECRET,
+        [MTLS_FINGERPRINT.to_string()],
+        "admin",
+    ));
+    let app = router(state.clone());
+
+    let request = Request::builder()
+        .uri("/admin")
+        .header("x-admin-proxy-secret", MTLS_SECRET)
+        .header(
+            "x-admin-client-fingerprint",
+            MTLS_FINGERPRINT.to_ascii_uppercase(),
+        )
+        .header("x-admin-client-subject", "CN=gunbrawl-admin-device")
+        .header("x-forwarded-proto", "https")
+        .body(Body::empty())
+        .expect("request");
+    let response = app.clone().oneshot(request).await.expect("dashboard");
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookie_header = response
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|value| value.to_str().ok())
+        .expect("auto-login should set session cookie")
+        .to_string();
+    assert!(cookie_header.contains("HttpOnly"), "{cookie_header}");
+    assert!(cookie_header.contains("SameSite=Strict"), "{cookie_header}");
+    assert!(cookie_header.contains("Secure"), "{cookie_header}");
+    let body = body_text(response).await;
+    assert!(body.contains("游戏配置"));
+    assert!(body.contains("已绑定 1 张客户端证书指纹"));
+
+    let cookie = cookie_header.split(';').next().expect("cookie pair");
+    let save = app
+        .clone()
+        .oneshot(form(
+            "/admin/config",
+            "stocks_override=4&duration_override=240&knockback_scale=1.2\
+             &map_override=&drop_mode_override=-1&bot_difficulty=1",
+            Some(cookie),
+        ))
+        .await
+        .expect("save with issued cookie");
+    assert_eq!(save.status(), StatusCode::SEE_OTHER);
+    assert_eq!(state.settings().stocks_override, 4);
+
+    let login_redirect = app
+        .oneshot(
+            Request::builder()
+                .uri("/admin/login")
+                .header("x-admin-proxy-secret", MTLS_SECRET)
+                .header("x-admin-client-fingerprint", MTLS_FINGERPRINT)
+                .body(Body::empty())
+                .expect("login request"),
+        )
+        .await
+        .expect("login redirect");
+    assert_eq!(login_redirect.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        login_redirect
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok()),
+        Some("/admin"),
+    );
+}
+
+#[tokio::test]
+async fn mtls_rejects_wrong_secret_unpinned_cert_duplicate_headers_and_post_without_cookie() {
+    let state = seeded_state().await;
+    state.admin_state().set_mtls(MtlsConfig::new(
+        MTLS_SECRET,
+        [MTLS_FINGERPRINT.to_string()],
+        "admin",
+    ));
+    let app = router(state.clone());
+
+    let wrong_secret = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin")
+                .header("x-admin-proxy-secret", "wrong-secret")
+                .header("x-admin-client-fingerprint", MTLS_FINGERPRINT)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(wrong_secret.status(), StatusCode::SEE_OTHER);
+
+    let unpinned_cert = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin")
+                .header("x-admin-proxy-secret", MTLS_SECRET)
+                .header("x-admin-client-fingerprint", OTHER_FINGERPRINT)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(unpinned_cert.status(), StatusCode::SEE_OTHER);
+
+    let empty_cert = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin")
+                .header("x-admin-proxy-secret", MTLS_SECRET)
+                .header("x-admin-client-fingerprint", "")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(empty_cert.status(), StatusCode::SEE_OTHER);
+
+    let duplicate_headers = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/admin")
+                .header("x-admin-proxy-secret", MTLS_SECRET)
+                .header("x-admin-proxy-secret", "second")
+                .header("x-admin-client-fingerprint", MTLS_FINGERPRINT)
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("response");
+    assert_eq!(duplicate_headers.status(), StatusCode::SEE_OTHER);
+
+    let post_without_cookie = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/config")
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header("x-admin-proxy-secret", MTLS_SECRET)
+                .header("x-admin-client-fingerprint", MTLS_FINGERPRINT)
+                .body(Body::from(
+                    "stocks_override=9&duration_override=120&knockback_scale=2.0\
+                     &map_override=&drop_mode_override=-1&bot_difficulty=1",
+                ))
+                .expect("post request"),
+        )
+        .await
+        .expect("post response");
+    assert_eq!(post_without_cookie.status(), StatusCode::SEE_OTHER);
+    assert_eq!(state.settings().stocks_override, 0);
+}
+
+#[tokio::test]
+async fn mtls_logout_lands_on_manual_login_page() {
+    let state = seeded_state().await;
+    state.admin_state().set_mtls(MtlsConfig::new(
+        MTLS_SECRET,
+        [MTLS_FINGERPRINT.to_string()],
+        "admin",
+    ));
+    let app = router(state);
+
+    let logout = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/admin/logout")
+                .header("x-admin-proxy-secret", MTLS_SECRET)
+                .header("x-admin-client-fingerprint", MTLS_FINGERPRINT)
+                .body(Body::empty())
+                .expect("logout"),
+        )
+        .await
+        .expect("logout response");
+    assert_eq!(logout.status(), StatusCode::SEE_OTHER);
+    assert_eq!(
+        logout
+            .headers()
+            .get(header::LOCATION)
+            .and_then(|value| value.to_str().ok()),
+        Some("/admin/login?manual=1"),
+    );
+
+    let manual_login = app
+        .oneshot(
+            Request::builder()
+                .uri("/admin/login?manual=1")
+                .header("x-admin-proxy-secret", MTLS_SECRET)
+                .header("x-admin-client-fingerprint", MTLS_FINGERPRINT)
+                .body(Body::empty())
+                .expect("manual login"),
+        )
+        .await
+        .expect("manual login response");
+    assert_eq!(manual_login.status(), StatusCode::OK);
+    assert!(body_text(manual_login).await.contains("管理员登录"));
 }

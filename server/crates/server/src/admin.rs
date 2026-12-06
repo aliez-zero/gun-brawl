@@ -10,8 +10,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
-use axum::extract::{Form, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::extract::{Form, Query, State};
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use gunbrawl_proto::{SLOT_BOT, SLOT_EMPTY};
 use rand_core::OsRng;
@@ -26,6 +26,9 @@ const SESSION_COOKIE: &str = "gb_admin";
 const SESSION_TTL: Duration = Duration::from_secs(12 * 60 * 60);
 const MAX_FAILURES: u32 = 8;
 const FAILURE_WINDOW: Duration = Duration::from_secs(5 * 60);
+const MTLS_SECRET_HEADER: &str = "x-admin-proxy-secret";
+const MTLS_FINGERPRINT_HEADER: &str = "x-admin-client-fingerprint";
+const MTLS_SUBJECT_HEADER: &str = "x-admin-client-subject";
 
 struct Session {
     username: String,
@@ -38,10 +41,60 @@ struct Attempts {
     reset_at: Option<Instant>,
 }
 
+#[derive(Clone, Debug)]
+pub struct MtlsConfig {
+    proxy_secret: String,
+    fingerprints: Vec<String>,
+    username: String,
+}
+
+impl MtlsConfig {
+    pub fn new(
+        proxy_secret: impl Into<String>,
+        fingerprints: impl IntoIterator<Item = String>,
+        username: impl Into<String>,
+    ) -> Option<Self> {
+        let proxy_secret = proxy_secret.into().trim().to_string();
+        if proxy_secret.is_empty() {
+            return None;
+        }
+        let fingerprints: Vec<String> = fingerprints
+            .into_iter()
+            .filter_map(|raw| normalize_fingerprint(&raw))
+            .collect();
+        if fingerprints.is_empty() {
+            return None;
+        }
+        let username = username.into().trim().to_string();
+        let username = if username.is_empty() {
+            "admin".to_string()
+        } else {
+            username
+        };
+        Some(Self {
+            proxy_secret,
+            fingerprints,
+            username,
+        })
+    }
+
+    pub fn from_env() -> Option<Self> {
+        let proxy_secret = std::env::var("GUNBRAWL_ADMIN_PROXY_SECRET").ok()?;
+        let raw_fingerprints = std::env::var("GUNBRAWL_ADMIN_MTLS_FINGERPRINTS").ok()?;
+        let username = std::env::var("GUNBRAWL_ADMIN_USER").unwrap_or_else(|_| "admin".to_string());
+        Self::new(
+            proxy_secret,
+            raw_fingerprints.split(',').map(str::to_string),
+            username,
+        )
+    }
+}
+
 pub struct AdminState {
     sessions: Mutex<HashMap<String, Session>>,
     attempts: Mutex<Attempts>,
     tokens_issued: AtomicU64,
+    mtls: Mutex<Option<MtlsConfig>>,
     /// Where the bootstrap credentials were written (kept for the console footer).
     pub credentials_path: std::path::PathBuf,
 }
@@ -52,6 +105,7 @@ impl Default for AdminState {
             sessions: Mutex::new(HashMap::new()),
             attempts: Mutex::new(Attempts::default()),
             tokens_issued: AtomicU64::new(0),
+            mtls: Mutex::new(MtlsConfig::from_env()),
             credentials_path: std::path::PathBuf::from("admin-credentials.txt"),
         }
     }
@@ -63,6 +117,16 @@ impl AdminState {
             credentials_path,
             ..Self::default()
         }
+    }
+
+    pub fn set_mtls(&self, config: Option<MtlsConfig>) {
+        if let Ok(mut guard) = self.mtls.lock() {
+            *guard = config;
+        }
+    }
+
+    fn mtls_config(&self) -> Option<MtlsConfig> {
+        self.mtls.lock().ok().and_then(|guard| guard.clone())
     }
 }
 
@@ -139,6 +203,95 @@ fn session_user(state: &AdminState, headers: &HeaderMap) -> Option<String> {
         return None;
     }
     Some(session.username.clone())
+}
+
+fn normalize_fingerprint(raw: &str) -> Option<String> {
+    let normalized: String = raw
+        .trim()
+        .chars()
+        .filter(|character| *character != ':' && !character.is_whitespace())
+        .map(|character| character.to_ascii_lowercase())
+        .collect();
+    if normalized.len() == 64 && normalized.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        Some(normalized)
+    } else {
+        None
+    }
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (left_byte, right_byte) in left.iter().zip(right.iter()) {
+        diff |= left_byte ^ right_byte;
+    }
+    diff == 0
+}
+
+fn single_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let mut values = headers.get_all(name).iter();
+    let first = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    first.to_str().ok()
+}
+
+fn is_https_request(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-forwarded-proto")
+        .and_then(|value| value.to_str().ok())
+        .map(|proto| proto.eq_ignore_ascii_case("https"))
+        .unwrap_or(false)
+}
+
+fn issue_session_cookie(state: &AdminState, username: &str, secure: bool) -> String {
+    let token = random_token();
+    state.tokens_issued.fetch_add(1, Ordering::Relaxed);
+    if let Ok(mut sessions) = state.sessions.lock() {
+        sessions.retain(|_, session| session.expires > Instant::now());
+        sessions.insert(
+            token.clone(),
+            Session {
+                username: username.to_string(),
+                expires: Instant::now() + SESSION_TTL,
+            },
+        );
+    }
+    let secure_attr = if secure { "; Secure" } else { "" };
+    format!(
+        "{SESSION_COOKIE}={token}; Path=/admin; HttpOnly; SameSite=Strict{secure_attr}; Max-Age={}",
+        SESSION_TTL.as_secs()
+    )
+}
+
+fn verify_mtls(state: &AdminState, headers: &HeaderMap) -> Option<String> {
+    let config = state.mtls_config()?;
+    let secret = single_header(headers, MTLS_SECRET_HEADER)?;
+    if !constant_time_eq(secret.as_bytes(), config.proxy_secret.as_bytes()) {
+        return None;
+    }
+    let raw_fingerprint = single_header(headers, MTLS_FINGERPRINT_HEADER)?;
+    let fingerprint = normalize_fingerprint(raw_fingerprint)?;
+    let mut matched = false;
+    for allowed in &config.fingerprints {
+        if constant_time_eq(fingerprint.as_bytes(), allowed.as_bytes()) {
+            matched = true;
+        }
+    }
+    if !matched {
+        return None;
+    }
+    let subject = single_header(headers, MTLS_SUBJECT_HEADER).unwrap_or("-");
+    info!(
+        subject = %subject,
+        fingerprint_prefix = &fingerprint[..12],
+        username = %config.username,
+        "admin auto-login verified via mTLS client certificate"
+    );
+    Some(config.username)
 }
 
 /// Create the bootstrap admin account the first time the server starts with a database.
@@ -305,7 +458,33 @@ pub struct LoginForm {
     password: String,
 }
 
-pub async fn login_page() -> Html<String> {
+#[derive(Deserialize, Default)]
+pub struct LoginQuery {
+    #[serde(default)]
+    manual: Option<u8>,
+}
+
+pub async fn login_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<LoginQuery>,
+) -> Response {
+    if query.manual.is_none() {
+        if session_user(&state.admin, &headers).is_some() {
+            return (StatusCode::SEE_OTHER, [(header::LOCATION, "/admin")]).into_response();
+        }
+        if let Some(username) = verify_mtls(&state.admin, &headers) {
+            let cookie = issue_session_cookie(&state.admin, &username, is_https_request(&headers));
+            return (
+                StatusCode::SEE_OTHER,
+                [
+                    (header::SET_COOKIE, cookie),
+                    (header::LOCATION, "/admin".to_string()),
+                ],
+            )
+                .into_response();
+        }
+    }
     Html(shell(
         "登录",
         None,
@@ -321,6 +500,7 @@ pub async fn login_page() -> Html<String> {
   <p class="hint">初始账号密码见服务器 <span class="mono">admin-credentials.txt</span></p>
 </div>"#,
     ))
+    .into_response()
 }
 
 fn login_failed(message: &str, status: StatusCode) -> Response {
@@ -341,7 +521,11 @@ fn login_failed(message: &str, status: StatusCode) -> Response {
     (status, Html(shell("登录", None, &body))).into_response()
 }
 
-pub async fn login_submit(State(state): State<AppState>, Form(form): Form<LoginForm>) -> Response {
+pub async fn login_submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<LoginForm>,
+) -> Response {
     {
         let mut attempts = match state.admin.attempts.lock() {
             Ok(attempts) => attempts,
@@ -390,21 +574,10 @@ pub async fn login_submit(State(state): State<AppState>, Form(form): Form<LoginF
         attempts.failures = 0;
         attempts.reset_at = None;
     }
-    let token = random_token();
-    state.admin.tokens_issued.fetch_add(1, Ordering::Relaxed);
-    if let Ok(mut sessions) = state.admin.sessions.lock() {
-        sessions.retain(|_, session| session.expires > Instant::now());
-        sessions.insert(
-            token.clone(),
-            Session {
-                username: form.username.trim().to_string(),
-                expires: Instant::now() + SESSION_TTL,
-            },
-        );
-    }
-    let cookie = format!(
-        "{SESSION_COOKIE}={token}; Path=/admin; HttpOnly; SameSite=Strict; Max-Age={}",
-        SESSION_TTL.as_secs()
+    let cookie = issue_session_cookie(
+        &state.admin,
+        form.username.trim(),
+        is_https_request(&headers),
     );
     (
         StatusCode::SEE_OTHER,
@@ -422,14 +595,26 @@ pub async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Respon
             sessions.remove(&token);
         }
     }
+    let secure_attr = if is_https_request(&headers) {
+        "; Secure"
+    } else {
+        ""
+    };
+    let location = if verify_mtls(&state.admin, &headers).is_some() {
+        "/admin/login?manual=1"
+    } else {
+        "/admin/login"
+    };
     (
         StatusCode::SEE_OTHER,
         [
             (
                 header::SET_COOKIE,
-                format!("{SESSION_COOKIE}=; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=0"),
+                format!(
+                    "{SESSION_COOKIE}=; Path=/admin; HttpOnly; SameSite=Strict{secure_attr}; Max-Age=0"
+                ),
             ),
-            (header::LOCATION, "/admin/login".to_string()),
+            (header::LOCATION, location.to_string()),
         ],
     )
         .into_response()
@@ -443,9 +628,43 @@ fn require_user(state: &AppState, headers: &HeaderMap) -> Result<String, Respons
     })
 }
 
+struct Authenticated {
+    username: String,
+    set_cookie: Option<String>,
+}
+
+#[allow(clippy::result_large_err)]
+fn require_page_user(state: &AppState, headers: &HeaderMap) -> Result<Authenticated, Response> {
+    if let Some(username) = session_user(&state.admin, headers) {
+        return Ok(Authenticated {
+            username,
+            set_cookie: None,
+        });
+    }
+    if let Some(username) = verify_mtls(&state.admin, headers) {
+        let cookie = issue_session_cookie(&state.admin, &username, is_https_request(headers));
+        return Ok(Authenticated {
+            username,
+            set_cookie: Some(cookie),
+        });
+    }
+    Err((StatusCode::SEE_OTHER, [(header::LOCATION, "/admin/login")]).into_response())
+}
+
+fn attach_cookie(mut response: Response, cookie: Option<String>) -> Response {
+    if let Some(value) = cookie {
+        if let Ok(header_value) = HeaderValue::from_str(&value) {
+            response
+                .headers_mut()
+                .append(header::SET_COOKIE, header_value);
+        }
+    }
+    response
+}
+
 pub async fn dashboard(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let user = match require_user(&state, &headers) {
-        Ok(user) => user,
+    let auth = match require_page_user(&state, &headers) {
+        Ok(auth) => auth,
         Err(response) => return response,
     };
     let settings = state
@@ -553,6 +772,7 @@ pub async fn dashboard(State(state): State<AppState>, headers: HeaderMap) -> Res
   <table>
     <tr><th>房间数</th><td>{room_count}</td></tr>
     <tr><th>击退倍率</th><td>{knockback}×（作用于新开对局的所有武器）</td></tr>
+    <tr><th>客户端证书自动登录</th><td>{mtls_status}</td></tr>
     <tr><th>凭据文件</th><td class="mono">{credentials}</td></tr>
   </table>
   <p class="hint">首次启动时生成的管理员账号密码写在该文件里，权限 600。</p>
@@ -570,16 +790,26 @@ pub async fn dashboard(State(state): State<AppState>, headers: HeaderMap) -> Res
         difficulty_options = difficulty_options,
         bot_fill = if settings.bot_fill { " checked" } else { "" },
         room_count = rooms.len(),
+        mtls_status = match state.admin.mtls_config() {
+            Some(config) => format!(
+                r#"<span class="ok">已启用</span>（已绑定 {} 张客户端证书指纹）"#,
+                config.fingerprints.len()
+            ),
+            None => "未启用（仅密码登录）".to_string(),
+        },
         credentials = esc(&state.admin.credentials_path.display().to_string()),
     );
 
     let notice = "";
-    Html(shell(
-        "游戏配置",
-        Some(&user),
-        &body.replace("{notice}", notice),
-    ))
-    .into_response()
+    attach_cookie(
+        Html(shell(
+            "游戏配置",
+            Some(&auth.username),
+            &body.replace("{notice}", notice),
+        ))
+        .into_response(),
+        auth.set_cookie,
+    )
 }
 
 #[derive(Deserialize)]
@@ -627,8 +857,8 @@ pub async fn save_config(
 }
 
 pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let user = match require_user(&state, &headers) {
-        Ok(user) => user,
+    let auth = match require_page_user(&state, &headers) {
+        Ok(auth) => auth,
         Err(response) => return response,
     };
     let mut rooms = state.directory.list();
@@ -698,7 +928,10 @@ pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Re
 </table>
 </div>"#
     );
-    Html(shell("房间", Some(&user), &body)).into_response()
+    attach_cookie(
+        Html(shell("房间", Some(&auth.username), &body)).into_response(),
+        auth.set_cookie,
+    )
 }
 
 #[derive(Deserialize)]
@@ -722,8 +955,8 @@ pub async fn close_room(
 }
 
 pub async fn weapons_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let user = match require_user(&state, &headers) {
-        Ok(user) => user,
+    let auth = match require_page_user(&state, &headers) {
+        Ok(auth) => auth,
         Err(response) => return response,
     };
     let scale = state
@@ -777,5 +1010,8 @@ pub async fn weapons_page(State(state): State<AppState>, headers: HeaderMap) -> 
         count = state.content.weapons.len(),
         scale = scale,
     );
-    Html(shell("武器", Some(&user), &body)).into_response()
+    attach_cookie(
+        Html(shell("武器", Some(&auth.username), &body)).into_response(),
+        auth.set_cookie,
+    )
 }

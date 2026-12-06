@@ -142,3 +142,5 @@ docker compose start app
 - 容器非 root（app 用户 uid 10001；gateway 用 `node` 用户）。
 - 数据库卷与日志卷单独挂载。
 - 公开前关闭 SSH 密码登录，只留密钥。
+
+**客户端证书自动登录（mTLS）**：可为本机签发由私有 CA 签名的客户端证书，将 CA 公钥放到 `/srv/gun-brawl/mtls/ca.crt`，并在 `.env` 中配置 `GUNBRAWL_ADMIN_PROXY_SECRET`（Caddy 与服务端共享密钥）与 `GUNBRAWL_ADMIN_MTLS_FINGERPRINTS`（允许的客户端证书 SHA-256 指纹，逗号分隔）。Caddy 使用 `verify_if_given` 校验客户端证书，无证书的普通玩家不受影响，只有持有已绑定指纹证书的设备访问 `/admin` 时会自动签发会话免密进入。

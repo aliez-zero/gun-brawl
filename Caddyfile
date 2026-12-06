@@ -1,4 +1,13 @@
 {$DOMAIN} {
+	tls {
+		client_auth {
+			mode verify_if_given
+			trust_pool file {
+				pem_file /etc/caddy/mtls/ca.crt
+			}
+		}
+	}
+
 	encode zstd gzip
 
 	# DeepSeek gateway sidecar keeps the API key and budget server-side.
@@ -6,7 +15,11 @@
 		reverse_proxy gateway:8090
 	}
 
-	reverse_proxy app:8080
+	reverse_proxy app:8080 {
+		header_up X-Admin-Proxy-Secret {$GUNBRAWL_ADMIN_PROXY_SECRET}
+		header_up X-Admin-Client-Fingerprint {http.request.tls.client.fingerprint}
+		header_up X-Admin-Client-Subject {http.request.tls.client.subject}
+	}
 
 	header {
 		# No includeSubDomains: other subdomains on this domain may still be plain HTTP,

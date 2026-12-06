@@ -32,6 +32,7 @@ services:
     env_file: [.env]
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./mtls:/etc/caddy/mtls:ro
       - caddy:/data
       - ./logs:/var/log/caddy
     depends_on: [app, gateway]

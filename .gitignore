@@ -12,3 +12,7 @@ target/
 *.db-shm
 .DS_Store
 admin-credentials.txt
+mtls/
+*.pfx
+*.p12
+*.key
