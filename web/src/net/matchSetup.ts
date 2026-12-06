@@ -1,7 +1,7 @@
 import { presetAppearance } from '../content/appearances';
 import { getArena } from '../content/maps';
 import { createTrainingState, TRAINING_TASKS } from '../content/tutorial';
-import { BASIC_PISTOL } from '../content/weapons';
+import { BASIC_PISTOL, getWeapon } from '../content/weapons';
 import { createActor } from '../game/core/actors';
 import type { ActorConfig, Difficulty, DropMode, MatchConfig, MatchState } from '../game/core/types';
 import { randomId } from '../ids';
@@ -12,11 +12,12 @@ const dropModes: readonly DropMode[] = ['all', 'standard', 'none'];
 const styles = ['cowboy', 'ronin', 'operative', 'astronaut', 'knight'] as const;
 
 function privateActor(actor: ActorConfig): PrivateMatch['actors'][number] {
+  const sidearm = actor.sidearm ?? 'pistol';
   switch (actor.control) {
-    case 'human': return { name: actor.name, kind: actor.inputSlot, difficulty: 1 };
-    case 'bot': return { name: actor.name, kind: 3, difficulty: difficulties.indexOf(actor.difficulty) };
-    case 'dummy': return { name: actor.name, kind: 4, difficulty: 1 };
-    case 'external': return { name: actor.name, kind: 5, difficulty: 1 };
+    case 'human': return { name: actor.name, kind: actor.inputSlot, difficulty: 1, sidearm };
+    case 'bot': return { name: actor.name, kind: 3, difficulty: difficulties.indexOf(actor.difficulty), sidearm };
+    case 'dummy': return { name: actor.name, kind: 4, difficulty: 1, sidearm };
+    case 'external': return { name: actor.name, kind: 5, difficulty: 1, sidearm };
   }
 }
 
@@ -52,7 +53,10 @@ export function initialMatchState(config: MatchConfig): MatchState {
   const { map, startingWeapon, stocks } = config;
   return {
     config, phase: 'countdown', remaining: config.duration, countdownRemaining: config.countdown,
-    actors: config.actors.map((actor, index) => createActor(actor, map.spawns[index] ?? map.spawns[0]!, stocks, map.width / 2, startingWeapon)),
+    actors: config.actors.map((actor, index) => createActor(
+      actor, map.spawns[index] ?? map.spawns[0]!, stocks, map.width / 2,
+      actor.sidearm ? getWeapon(actor.sidearm) : startingWeapon,
+    )),
     projectiles: [], bombs: [], drops: [], elapsed: 0, overtime: false, result: null,
     ...(config.mode === 'training' && { training: createTrainingState(config.trainingCompleted) }),
   };

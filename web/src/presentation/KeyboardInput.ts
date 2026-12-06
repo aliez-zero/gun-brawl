@@ -6,7 +6,7 @@ export class KeyboardInput {
   enabled = false;
   private readonly held = new Set<string>();
   private readonly pressed = new Set<string>();
-  private readonly weaponCodes = Array.from({ length: 8 }, (_, index) => `Digit${index + 1}`);
+  private readonly weaponCodes = Array.from({ length: 9 }, (_, index) => `Digit${index + 1}`);
   private allowed = new Set<string>();
 
   private rebuildAllowed(): void {

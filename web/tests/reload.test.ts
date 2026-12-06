@@ -27,13 +27,13 @@ describe('T01 magazine and reload', () => {
     expect(actor.weapon.ammoRemaining).toBe(0);
     // The last round starts the reload immediately, without requiring another trigger pull.
     expect(actor.reloadRemaining).toBeGreaterThan(0);
-    expect(actor.weapon.reserveRemaining).toBe(90);
+    expect(actor.weapon.reserveRemaining).toBe(140);
     expect(match.drainEvents().some((event) => event.type === 'reload-start' && event.weaponId === 'smg')).toBe(true);
 
     step(match, 100);
     expect(actor.reloadRemaining).toBe(0);
-    expect(actor.weapon.ammoRemaining).toBe(30);
-    expect(actor.weapon.reserveRemaining).toBe(60);
+    expect(actor.weapon.ammoRemaining).toBe(35);
+    expect(actor.weapon.reserveRemaining).toBe(105);
   });
 
   it('starts a manual reload and only loads what the reserve can provide', () => {
@@ -54,20 +54,29 @@ describe('T01 magazine and reload', () => {
     expect(actor.weapon.reserveRemaining).toBe(0);
   });
 
-  it('does not reload the infinite pistol and refill restores both pools', () => {
+  it('reloads every pistol from infinite reserve while keeping its magazine, and refill restores both pools', () => {
     const match = simulation();
     const actor = match.state.actors[0]!;
-    expect(actor.weapon.ammoRemaining).toBeNull();
+    expect(actor.weapon.ammoRemaining).toBe(12);
+    expect(actor.weapon.definition.infiniteReserve).toBe(true);
+    // Full magazine rejects reload.
     step(match, 1, { ...idleInput(), reloadPressed: true });
     expect(actor.reloadRemaining).toBe(0);
-    expect(actor.weapon.ammoRemaining).toBeNull();
+    // Emptying the magazine auto-reloads from infinite reserve without reverting.
+    actor.weapon.ammoRemaining = 1;
+    step(match, 1, { ...idleInput(), shootHeld: true });
+    expect(actor.weapon.ammoRemaining).toBe(0);
+    expect(actor.reloadRemaining).toBeGreaterThan(0);
+    step(match, 80);
+    expect(actor.reloadRemaining).toBe(0);
+    expect(actor.weapon.ammoRemaining).toBe(12);
 
     equipWeapon(actor, 'gatling');
     actor.weapon.ammoRemaining = 0;
     actor.weapon.reserveRemaining = 0;
     refillWeapon(actor);
-    expect(actor.weapon.ammoRemaining).toBe(150);
-    expect(actor.weapon.reserveRemaining).toBe(150);
+    expect(actor.weapon.ammoRemaining).toBe(300);
+    expect(actor.weapon.reserveRemaining).toBe(900);
     expect(actor.reloadRemaining).toBe(0);
   });
 

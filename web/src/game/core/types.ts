@@ -14,15 +14,17 @@ export interface TrainingState {
 }
 export type HumanSlot = 1 | 2;
 /** Stable IDs for the six PRD families. Five non-rocket families have content; rocket waits for T02. */
+export type PistolId = 'pistol' | 'p1911' | 'deagle';
 export type WeaponId =
-  | 'pistol' | 'smg' | 'rifle' | 'shotgun' | 'sniper' | 'rocket' | 'gatling' | 'cannon'
+  | 'pistol' | 'smg' | 'rifle' | 'shotgun' | 'sniper' | 'rocket' | 'gatling' | 'cannon' | 'hellfire'
   | 'p1911' | 'deagle'
   | 'ump45' | 'vector' | 'uzi'
   | 'm416' | 'akm' | 'scar-l'
   | 's686' | 's1897' | 's12k'
   | 'kar98k' | 'm24' | 'awm'
-  | 'rpg7' | 'at4';
+  | 'm72' | 'rpg7' | 'at4';
 export type WeaponTier = 'standard' | 'ultimate';
+export type WeaponGrade = 'low' | 'mid' | 'high';
 export type CharacterStyle = 'cowboy' | 'ronin' | 'operative' | 'astronaut' | 'knight';
 export type Headwear = 'cowboy' | 'straw' | 'beret' | 'space' | 'knight' | 'none';
 export interface CharacterAppearance {
@@ -39,6 +41,8 @@ export type ActorConfig = {
   name: string;
   color: number;
   appearance?: CharacterAppearance;
+  /** Initial carried pistol; also used on respawn, overtime and when a picked-up weapon runs dry. */
+  sidearm?: PistolId;
 } & (
   | { control: 'human'; inputSlot: HumanSlot }
   | { control: 'bot'; difficulty: Difficulty }
@@ -87,6 +91,8 @@ export interface WeaponDefinition {
   family?: WeaponId;
   /** Ultimate weapons are rare drops / training-only showcases, never the default pistol. */
   tier: WeaponTier;
+  /** Standard model grade within its family: low (下品), mid (中品), or high (上品). */
+  grade?: WeaponGrade;
   interval: number;
   projectileSpeed: number;
   range: number;
@@ -94,12 +100,19 @@ export interface WeaponDefinition {
   recoil: number;
   /** Optional separate vertical recoil; models use it while legacy families keep 0. */
   recoilY?: number;
-  /** Magazine capacity; null means infinite magazine (pistol). */
+  /** Magazine capacity; null means an unmagazined infinite weapon. */
   maxAmmo: number | null;
   /** Rounds carried outside the magazine; refilled on pickup / spawn, not by firing. */
   reserveAmmo?: number;
+  /** Infinite reserve ammo while keeping magazine size and reload cycles (all pistols). */
+  infiniteReserve?: boolean;
   /** Seconds to refill the magazine from reserve. */
   reloadTime?: number;
+  /**
+   * Weapon-weight action speed scale in (0, 1]; defaults to 1.
+   * Scales horizontal speed/accel/braking and jump ascent/descent speed while keeping jump height unchanged.
+   */
+  mobility?: number;
   /** Projectiles per trigger; one trigger consumes one ammo even when this is greater than one. */
   pellets: number;
   /** Maximum absolute spread from the facing axis, in radians; 0 means a straight shot. */
@@ -108,12 +121,29 @@ export interface WeaponDefinition {
   explosion?: ExplosionProfile;
   /** Optional higher clamp for a single direct hit (cannon-style launch). */
   impulseCap?: number;
+  /** Minimum knockback multiplier at max range in (0, 1]; e.g. shotguns fall off with distance. */
+  rangeFalloffMin?: number;
+  /** Seconds of continuous fire before reaching full cadence (e.g. Gatling 0.5 s). */
+  spinUpTime?: number;
+  /** Firing interval during spin-up before reaching full cadence. */
+  spinUpInterval?: number;
+  /** Optional guided-missile tracking profile (e.g. Hellfire launcher). */
+  homing?: HomingProfile;
+}
+
+export interface HomingProfile {
+  /** Maximum angular steering speed in radians per second. */
+  turnRate: number;
+  /** Acquisition radius (px) to lock onto the nearest enemy; flies straight if none in range. */
+  acquireRadius: number;
 }
 
 export interface ExplosionProfile {
   radius: number;
   centerImpulse: number;
   edgeImpulse: number;
+  /** Optional proximity detonation radius (px) around opposing actors. */
+  proximityRadius?: number;
 }
 
 /**
@@ -127,6 +157,11 @@ export interface WeaponInstance {
   /** Rounds available for reloads; starts at WeaponDefinition.reserveAmmo. */
   reserveRemaining: number;
 }
+
+export const weaponMobility = (weapon: Pick<WeaponDefinition, 'mobility'>): number => {
+  const value = weapon.mobility ?? 1;
+  return Number.isFinite(value) ? Math.max(0.25, Math.min(1, value)) : 1;
+};
 
 export const createWeaponInstance = (definition: WeaponDefinition): WeaponInstance => ({
   definition, ammoRemaining: definition.maxAmmo, reserveRemaining: definition.reserveAmmo ?? 0,
@@ -173,6 +208,8 @@ export interface ActorState {
   fireCooldown: number;
   /** Seconds left in the current reload; 0 means not reloading. */
   reloadRemaining: number;
+  /** Continuous trigger spin-up timer (seconds) for spin-up weapons like Gatling. */
+  spinUpElapsed?: number;
   weapon: WeaponInstance;
   bombsRemaining: number;
   bombCooldown: number;
@@ -195,10 +232,16 @@ export interface Projectile {
   velocity: Vec2;
   impulse: Vec2;
   distanceRemaining: number;
+  /** Total range frozen at fire time, used for distance-based knockback falloff. */
+  maxRange?: number;
+  /** Frozen minimum knockback multiplier at max range in (0, 1]. */
+  rangeFalloffMin?: number;
   /** Frozen at fire time; rockets explode instead of applying a direct hit. */
   explosion?: ExplosionProfile;
   /** Frozen clamp override for this projectile's direct hit. */
   impulseCap?: number;
+  /** Frozen homing parameters for guided projectiles. */
+  homing?: HomingProfile;
 }
 
 export interface WeaponDrop {

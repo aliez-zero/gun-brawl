@@ -22,6 +22,8 @@ pub struct PrivateActor {
     /// First keyboard, second keyboard, bot, training dummy, or external AI (1..=5).
     pub kind: u8,
     pub difficulty: u8,
+    /// Initial carried pistol id (e.g. `"pistol"`, `"p1911"`, `"deagle"`); empty defaults to `"pistol"`.
+    pub sidearm: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

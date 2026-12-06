@@ -1,6 +1,7 @@
 import { DEFAULT_DROP_POOL, STANDARD_DROP_POOL } from '../../../src/content/drops';
-import { WEAPON_SLOTS } from '../../../src/content/weapons';
+import { getWeapon, WEAPON_SLOTS } from '../../../src/content/weapons';
 import { createActor } from '../../../src/game/core/actors';
+import { BOMB } from '../../../src/game/core/constants';
 import { idleInput } from '../../../src/game/core/types';
 import type { ActorInput, BattleEvent, MatchConfig, MatchState, WeaponId } from '../../../src/game/core/types';
 import { moveActor } from '../systems/MovementSystem';
@@ -31,7 +32,8 @@ export class BattleSimulation {
     this.trainingSystem = config.mode === 'training' ? new TrainingSystem(config.trainingCompleted) : undefined;
     this.state = {
       config, phase: 'countdown', actors: config.actors.map((actor, index) => createActor(
-        actor, config.map.spawns[index]!, config.stocks, config.map.width / 2, config.startingWeapon,
+        actor, config.map.spawns[index]!, config.stocks, config.map.width / 2,
+        actor.sidearm ? getWeapon(actor.sidearm) : config.startingWeapon,
       )),
       projectiles: [], bombs: [], drops: [], elapsed: 0, remaining: config.duration,
       countdownRemaining: config.countdown, overtime: false, result: null,
@@ -48,6 +50,8 @@ export class BattleSimulation {
     for (const actor of this.state.actors) {
       if (actor.config.control !== 'human' || actor.status !== 'alive') continue;
       equipWeapon(actor, weaponId);
+      actor.fireCooldown = 0;
+      actor.bombsRemaining = BOMB.perLife;
       selected = true;
     }
     return selected;

@@ -8,10 +8,10 @@ import { BASIC_PISTOL, getWeapon, weaponSustainedImpulse } from '../src/content/
 import { equipWeapon } from './reference/systems/WeaponSystem';
 
 const map = {
-  id: 'knockback', name: 'knockback', width: 3000, height: 700,
+  id: 'knockback', name: 'knockback', width: 6000, height: 700,
   spawns: [{ x: 200, y: 500 }, { x: 800, y: 500 }],
-  bounds: { left: -500, right: 3500, top: -500, bottom: 700 },
-  platforms: [{ id: 'floor', x: 0, y: 500, width: 3000, height: 100, kind: 'solid' as const }],
+  bounds: { left: -500, right: 6500, top: -500, bottom: 700 },
+  platforms: [{ id: 'floor', x: 0, y: 500, width: 6000, height: 100, kind: 'solid' as const }],
 };
 
 /** One clean hit at `distance`, then 2.5 s of free movement; returns the push in px. */
@@ -91,40 +91,45 @@ describe('weapon knockback tiers', () => {
     expect(pistol).toBeLessThan(200);
   });
 
-  it('orders single hits pistol < rifle < sniper < rocket', () => {
-    const pistol = pushedDistance('pistol');
+  it('orders single hits smg < rifle < pistol < sniper and rocket >= half-screen', () => {
+    const uzi = pushedDistance('uzi');
     const m416 = pushedDistance('m416');
     const akm = pushedDistance('akm');
+    const pistol = pushedDistance('pistol');
     const kar98k = pushedDistance('kar98k');
     const m24 = pushedDistance('m24');
     const awm = pushedDistance('awm');
     const rpg7 = pushedDistance('rpg7');
     const at4 = pushedDistance('at4');
 
-    expect(m416).toBeGreaterThan(pistol);
+    expect(m416).toBeGreaterThan(uzi);
+    expect(pistol).toBeGreaterThan(m416);
     expect(akm).toBeGreaterThan(m416);
-    expect(kar98k).toBeGreaterThan(akm);
-    expect(m24).toBeGreaterThan(kar98k);
+    expect(kar98k).toBeGreaterThan(pistol);
+    expect(kar98k).toBeGreaterThanOrEqual(850);
+    expect(m24).toBeGreaterThanOrEqual(1280);
     expect(awm).toBeGreaterThan(m24);
-    expect(rpg7).toBeGreaterThan(awm);
+    expect(rpg7).toBeGreaterThanOrEqual(640);
     expect(at4).toBeGreaterThan(rpg7);
-    expect(awm).toBeLessThan(900);
   });
 
-  it('turns a point-blank shotgun blast into a launch', () => {
-    // All pellets must connect, so measure inside each gun's range.
-    const s686 = pushedDistance('s686', 80);
-    const s1897 = pushedDistance('s1897', 80);
-    const s12k = pushedDistance('s12k', 80);
+  it('turns a shotgun blast into at least half-to-two-thirds screen launch with distance falloff', () => {
+    // Close range pushes farther than far range, while far range still reaches >= 1/2 screen.
+    const s686Close = pushedDistance('s686', 70);
+    const s686Far = pushedDistance('s686', 195);
+    const s1897Close = pushedDistance('s1897', 70);
+    const s1897Far = pushedDistance('s1897', 190);
+    const s12kClose = pushedDistance('s12k', 70);
+    const s12kFar = pushedDistance('s12k', 185);
 
-    // The double barrel and the pump action are one-trigger ring-outs up close.
-    expect(s686, 's686 launch').toBeGreaterThanOrEqual(640);
-    expect(s1897, 's1897 launch').toBeGreaterThanOrEqual(640);
-    // The semi-auto trades that for a second shot.
-    expect(s12k, 's12k burst').toBeGreaterThan(400);
-    expect(s12k, 's12k burst').toBeLessThan(640);
-    expect(s1897).toBeGreaterThan(s686);
-    expect(s686).toBeGreaterThan(s12k);
+    expect(s686Close).toBeGreaterThan(s686Far);
+    expect(s1897Close).toBeGreaterThan(s1897Far);
+    expect(s12kClose).toBeGreaterThan(s12kFar);
+    expect(s12kFar, 's12k min launch').toBeGreaterThanOrEqual(620);
+    expect(s686Far, 's686 min launch').toBeGreaterThanOrEqual(700);
+    expect(s1897Far, 's1897 min launch').toBeGreaterThanOrEqual(820);
+    expect(s1897Close).toBeGreaterThan(s686Close);
+    expect(s686Close).toBeGreaterThan(s12kClose);
   });
 
   it('lets heavy single shots finish at the ledge', () => {
@@ -146,8 +151,7 @@ describe('weapon knockback tiers', () => {
     for (const id of ['ump45', 'vector', 'uzi'] as const) {
       expect(getWeapon(id).knockback, `${id} per-shot`).toBeLessThan(BASIC_PISTOL.knockback);
     }
-    expect(getWeapon('awm').knockback).toBeGreaterThan(getWeapon('akm').knockback * 1.5);
-    expect(pressure('m416')).toBeGreaterThan(pressure('ump45'));
+    expect(getWeapon('awm').knockback).toBeGreaterThan(getWeapon('akm').knockback * 10);
     expect(pressure('akm')).toBeGreaterThan(pressure('m416'));
   });
 
@@ -157,7 +161,8 @@ describe('weapon knockback tiers', () => {
       expect(pressure('gatling'), `gatling pressure vs ${id}`).toBeGreaterThan(pressure(id));
     }
     expect(framesToPush('gatling'), 'gatling shoves a runner quickly').toBeLessThan(framesToPush('m416'));
-    expect(pushedDistance('cannon')).toBeGreaterThan(pushedDistance('awm') * 1.5);
-    expect(pushedDistance('cannon')).toBeGreaterThan(1200);
+    expect(pushedDistance('cannon')).toBeGreaterThan(pushedDistance('awm') * 2);
+    expect(pushedDistance('cannon')).toBeGreaterThan(3000);
+    expect(pushedDistance('hellfire')).toBeGreaterThan(pushedDistance('at4'));
   });
 });

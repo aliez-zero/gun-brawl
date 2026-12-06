@@ -42,8 +42,8 @@ pub struct ActorSnap {
     pub status: u8,
     pub stocks: u8,
     pub weapon: u8,
-    pub ammo: u8,
-    pub reserve: u8,
+    pub ammo: u16,
+    pub reserve: u16,
     /// Centiseconds of fire cooldown left.
     pub fire_cd: u8,
     /// Milliseconds until the current weapon finishes reloading.

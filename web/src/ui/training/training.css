@@ -1,0 +1,243 @@
+/* 训练场可折叠任务浮卡 + 底部 21 枪快捷试枪坞 */
+.training-panel {
+  position: absolute;
+  left: 16px;
+  top: 102px;
+  bottom: auto;
+  width: min(296px, calc(100% - 32px));
+  padding: 9px 11px;
+  border: 1px solid #4a5c41aa;
+  border-radius: 4px;
+  background: #0e1610d6;
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  transition: width .15s ease;
+}
+
+.training-panel.collapsed {
+  width: auto;
+  padding: 6px 10px;
+}
+
+.training-panel.collapsed .training-tasks {
+  display: none;
+}
+
+.training-collapse-btn {
+  padding: 2px 6px;
+  border: 1px solid #3c4f36;
+  border-radius: 2px;
+  background: #172318;
+  color: #a7ba9b;
+  font-size: 9px;
+}
+
+.training-collapse-btn:hover {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+.training-dock {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid #495d40b8;
+  border-radius: 5px;
+  background: #0d150fe6;
+  backdrop-filter: blur(5px);
+  pointer-events: auto;
+}
+
+.dock-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dock-categories {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dock-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border: 1px solid #354731;
+  border-radius: 3px;
+  background: #141f15;
+  color: #b7c8aa;
+  font-size: 10px;
+  transition: border-color .12s, background .12s, color .12s;
+}
+
+.dock-cat kbd {
+  min-width: 15px;
+  padding: 1px 3px;
+  font-size: 9px;
+  border-bottom-width: 1px;
+}
+
+.dock-cat.ultimate {
+  border-color: #6a5126;
+  color: #e4c486;
+}
+
+.dock-cat:hover {
+  border-color: var(--lime);
+  color: #e5f2d6;
+}
+
+.dock-cat.active {
+  border-color: var(--lime);
+  background: #21341d;
+  color: var(--lime);
+}
+
+.dock-cat.ultimate.active {
+  border-color: #f0b54d;
+  background: #33240f;
+  color: #ffd782;
+}
+
+.dock-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.dock-tools button {
+  padding: 4px 8px;
+  border: 1px solid #40533a;
+  border-radius: 3px;
+  background: #172317;
+  color: #c2d3b4;
+  font-size: 10px;
+}
+
+.dock-tools button:hover {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+.dock-bottom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 5px;
+  border-top: 1px solid #263423;
+}
+
+.dock-variants {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.dock-variant {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid #334530;
+  border-radius: 3px;
+  background: #121c13;
+  color: #cfdcc4;
+  font-size: 10px;
+  transition: border-color .12s, background .12s;
+}
+
+.dock-variant strong {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.dock-variant small {
+  color: #829679;
+  font-size: 9px;
+}
+
+.dock-variant:hover {
+  border-color: var(--lime);
+}
+
+.dock-variant.active {
+  border-color: var(--lime);
+  background: #1e311b;
+  box-shadow: inset 0 -2px 0 var(--lime);
+}
+
+.dock-variant.active strong {
+  color: var(--lime);
+}
+
+.dock-ultimate-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: #e8cfa0;
+}
+
+.dock-ultimate-tag strong {
+  color: #ffd782;
+  font-size: 11px;
+}
+
+.dock-ultimate-tag small {
+  color: #b7a47f;
+  font-size: 9px;
+}
+
+.dock-telemetry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: #8ca183;
+  font-size: 10px;
+  font-family: Consolas, 'Microsoft YaHei', monospace;
+}
+
+.dock-telemetry b {
+  color: #e1edd6;
+  font-weight: 700;
+}
+
+.dock-telemetry small {
+  margin-left: 2px;
+  color: #7c9274;
+  font-size: 9px;
+}
+
+.dock-telemetry .tele-push b {
+  color: var(--lime);
+}
+
+.dock-telemetry .tele-best b {
+  color: #f0b95c;
+}
+
+@media (max-width: 900px) {
+  .training-panel {
+    top: 96px;
+  }
+  .dock-variant small,
+  .dock-ultimate-tag small {
+    display: none;
+  }
+}

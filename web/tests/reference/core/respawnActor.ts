@@ -1,3 +1,4 @@
+import { getWeapon } from '../../../src/content/weapons';
 import { createActor } from '../../../src/game/core/actors';
 import type { ActorState, MatchState } from '../../../src/game/core/types';
 
@@ -17,7 +18,8 @@ export function respawnActor(actor: ActorState, state: MatchState): void {
   }
   const stats = actor.stats;
   Object.assign(actor, createActor(
-    actor.config, spawn, actor.stocks, state.config.map.width / 2, state.config.startingWeapon,
+    actor.config, spawn, actor.stocks, state.config.map.width / 2,
+    actor.config.sidearm ? getWeapon(actor.config.sidearm) : state.config.startingWeapon,
   ));
   actor.stats = stats;
 }

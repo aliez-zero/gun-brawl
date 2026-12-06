@@ -15,7 +15,7 @@ const map: MapDefinition = {
   platforms: [{ id: 'floor', x: 0, y: 500, width: 3000, height: 40, kind: 'solid' }],
 };
 
-function directHit(id: 'rpg7' | 'at4') {
+function directHit(id: 'm72' | 'rpg7' | 'at4') {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
   simulation.step(FIXED_STEP, new Map());
   simulation.step(FIXED_STEP, new Map());
@@ -43,14 +43,14 @@ function directHit(id: 'rpg7' | 'at4') {
 }
 
 describe('rocket blast', () => {
-  it.each(['rpg7', 'at4'] as const)('%s detonates on a direct hit and launches the victim', (id) => {
+  it.each(['m72', 'rpg7', 'at4'] as const)('%s detonates on a direct hit and launches the victim', (id) => {
     const { events, peak } = directHit(id);
     expect(events.some((event) => event.type === 'explosion'), 'rocket must detonate').toBe(true);
     expect(events.some((event) => event.type === 'hit' && event.actorId === 'p2'), 'direct hit must connect').toBe(true);
-    expect(peak, 'direct launch').toBeGreaterThan(700);
+    expect(peak, 'direct launch').toBeGreaterThan(640);
   });
 
-  it.each(['rpg7', 'at4'] as const)('%s splashes a target it never touched', (id) => {
+  it.each(['m72', 'rpg7', 'at4'] as const)('%s splashes a target it never touched', (id) => {
     const explosion = getWeapon(id).explosion!;
     const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
     simulation.step(FIXED_STEP, new Map());
@@ -68,12 +68,16 @@ describe('rocket blast', () => {
     expect(hit!.impulse.x).toBeLessThan(0);
   });
 
-  it('keeps splash radius and falloff on the weapon definition', () => {
+  it('keeps splash radius and falloff tiered across m72 < rpg7 < at4', () => {
+    const m72 = getWeapon('m72').explosion!;
     const rpg = getWeapon('rpg7').explosion!;
     const at4 = getWeapon('at4').explosion!;
-    expect(rpg.radius).toBeGreaterThanOrEqual(200);
-    expect(rpg.edgeImpulse).toBeGreaterThanOrEqual(600);
+    expect(m72.radius).toBeGreaterThanOrEqual(200);
+    expect(rpg.radius).toBeGreaterThan(m72.radius);
+    expect(at4.radius).toBeGreaterThan(rpg.radius);
+    expect(rpg.edgeImpulse).toBeGreaterThan(m72.edgeImpulse);
+    expect(at4.edgeImpulse).toBeGreaterThan(rpg.edgeImpulse);
+    expect(rpg.centerImpulse).toBeGreaterThan(m72.centerImpulse);
     expect(at4.centerImpulse).toBeGreaterThan(rpg.centerImpulse);
-    expect(at4.radius).toBeGreaterThanOrEqual(180);
   });
 });

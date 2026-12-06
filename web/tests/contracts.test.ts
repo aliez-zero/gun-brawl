@@ -29,7 +29,8 @@ describe('T00 first-batch contracts', () => {
     expect(idleInput()).toEqual({
       moveX: 0, jumpPressed: false, dropPressed: false, shootHeld: false, bombPressed: false, reloadPressed: false,
     });
-    expect(createWeaponInstance(BASIC_PISTOL).ammoRemaining).toBeNull();
+    expect(createWeaponInstance(BASIC_PISTOL).ammoRemaining).toBe(12);
+    expect(BASIC_PISTOL.infiniteReserve).toBe(true);
     expect(createWeaponInstance(TEST_SMG).ammoRemaining).toBe(12);
 
     const config = createMatchConfig('local-duel', 42);
@@ -37,7 +38,7 @@ describe('T00 first-batch contracts', () => {
     const simulation = new BattleSimulation({ ...config, countdown: 0 });
     for (const actor of simulation.state.actors) {
       expect(actor.weapon.definition).toBe(BASIC_PISTOL);
-      expect(actor.weapon.ammoRemaining).toBeNull();
+      expect(actor.weapon.ammoRemaining).toBe(12);
     }
   });
 
@@ -80,7 +81,7 @@ describe('T00 first-batch contracts', () => {
     tick(simulation, 70);
     expect(actor.status).toBe('alive');
     expect(actor.weapon.definition.id).toBe('pistol');
-    expect(actor.weapon.ammoRemaining).toBeNull();
+    expect(actor.weapon.ammoRemaining).toBe(12);
 
     const overtime = active();
     const leader = overtime.state.actors[0]!;
@@ -89,7 +90,7 @@ describe('T00 first-batch contracts', () => {
     tick(overtime, 1);
     expect(overtime.state.overtime).toBe(true);
     expect(leader.weapon.definition.id).toBe('pistol');
-    expect(leader.weapon.ammoRemaining).toBeNull();
+    expect(leader.weapon.ammoRemaining).toBe(12);
   });
 
   it('uses an explicit match ID for result identity while preserving the legacy fallback', () => {

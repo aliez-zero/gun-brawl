@@ -6,7 +6,7 @@ import type { CustomMatchSettings, MatchSelections } from '../content/matches';
 import { CAMPAIGN_LEVELS, createCampaignConfig, getCampaignLevel } from '../content/campaign';
 import { normalizeAppearance } from '../content/appearances';
 import { getArena, isMapId } from '../content/maps';
-import { getWeapon } from '../content/weapons';
+import { getWeapon, isPistolId } from '../content/weapons';
 import type { BattleEvent, GameMode, MatchConfig, MatchResult, MatchState, WeaponId } from '../game/core/types';
 import { SoundEffects } from '../presentation/SoundEffects';
 import { MusicPlayer } from '../presentation/music/MusicPlayer';
@@ -25,9 +25,9 @@ import { browserStorage, SaveStore } from '../storage/SaveStore';
 import { GameUI } from '../ui/GameUI';
 import { gameServerUrl, PrivateMatchSession, type PrivateMatchOptions } from './PrivateMatchSession';
 
-type Dialog = 'settings' | 'help' | 'appearance' | 'maps' | 'custom' | 'encyclopedia' | 'campaign' | 'deepseek' | 'online';
+type Dialog = 'settings' | 'help' | 'appearance' | 'sidearms' | 'maps' | 'custom' | 'encyclopedia' | 'campaign' | 'deepseek' | 'online';
 type Screen = 'menu' | 'connecting' | 'match' | 'pause' | 'result' | Dialog;
-const isDialog = (screen: Screen): screen is Dialog => ['settings', 'help', 'appearance', 'maps', 'custom', 'encyclopedia', 'campaign', 'deepseek', 'online'].includes(screen);
+const isDialog = (screen: Screen): screen is Dialog => ['settings', 'help', 'appearance', 'sidearms', 'maps', 'custom', 'encyclopedia', 'campaign', 'deepseek', 'online'].includes(screen);
 
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
@@ -72,11 +72,17 @@ export class GameApplication {
       settings: () => this.openDialog('settings'),
       help: () => this.openDialog('help'),
       appearance: () => this.openDialog('appearance'),
+      sidearms: () => this.openDialog('sidearms'),
       maps: () => this.openDialog('maps'),
       close: () => this.closeDialog(),
       setAppearance: (slot, look) => {
         this.store.data.appearances[slot] = normalizeAppearance(look, this.store.data.appearances[slot]);
         this.persist(); this.refreshMenuPreview();
+      },
+      setSidearm: (slot, id) => {
+        if (!isPistolId(id)) return;
+        this.store.data.sidearms[slot] = id;
+        this.persist();
       },
       setMap: (id) => {
         if (!isMapId(id)) return;
@@ -95,7 +101,12 @@ export class GameApplication {
       startCustom: (settings) => this.startCustom(settings),
       resetTraining: () => { this.arena.resetTraining(); },
       setDummyMoving: (value) => { this.arena.setDummyMoving(value); },
-      startTrainingWeapon: (weaponId) => this.start('training', weaponId),
+      selectTrainingWeapon: (weaponId) => { this.arena.selectTrainingWeapon(weaponId); },
+      refillTraining: () => {
+        const human = this.arena.matchState?.actors.find((actor) => actor.config.control === 'human');
+        if (human) this.arena.selectTrainingWeapon(human.weapon.definition.id);
+      },
+      startTrainingWeapon: (weaponId) => this.switchOrStartTrainingWeapon(weaponId),
       dismissTrainingIntro: () => {
         this.store.data.trainingIntroSeen = true;
         this.persist();
@@ -166,6 +177,7 @@ export class GameApplication {
     return {
       mapId: this.store.data.selectedMapId,
       appearances: this.store.data.appearances,
+      sidearms: this.store.data.sidearms,
       trainingCompleted: this.store.data.trainingCompleted,
       matchId,
     };
@@ -176,6 +188,20 @@ export class GameApplication {
     if (mode === 'custom') { this.openDialog('custom'); return; }
     if (mode === 'campaign') { this.openDialog('campaign'); return; }
     this.startPrivate(createMatchConfig(mode, newSeed(), this.selections()), { trainingWeapon });
+  }
+
+  private switchOrStartTrainingWeapon(weaponId: WeaponId): void {
+    if (!this.isReady) return;
+    // 已处于训练场时直接原地秒切武器并恢复，避免销毁房间重连倒计时。
+    if (this.activeMode === 'training' && this.privateMatch && this.arena.matchState?.training) {
+      if (this.screen !== 'match') {
+        this.screen = 'pause';
+        this.resume();
+      }
+      this.arena.selectTrainingWeapon(weaponId);
+      return;
+    }
+    this.start('training', weaponId);
   }
 
   private startCustom(settings: CustomMatchSettings): void {
@@ -597,6 +623,7 @@ export class GameApplication {
     else if (kind === 'deepseek') { void this.refreshDeepSeek(); }
     else if (kind === 'help') this.ui.showHelp();
     else if (kind === 'appearance') this.ui.showAppearance(this.returnScreen !== 'menu');
+    else if (kind === 'sidearms') this.ui.showSidearms(this.returnScreen !== 'menu');
     else if (kind === 'custom') this.ui.showCustomSetup(this.store.data.customMatch);
     else if (kind === 'encyclopedia') this.ui.showEncyclopedia();
     else if (kind === 'campaign') this.ui.showCampaign(this.store.data.campaign);

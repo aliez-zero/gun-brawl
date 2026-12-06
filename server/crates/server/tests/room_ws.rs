@@ -322,11 +322,13 @@ fn private_setup(mode: &str, second: u8) -> gunbrawl_proto::PrivateMatch {
                 name: "P1".into(),
                 kind: 1,
                 difficulty: 1,
+                sidearm: "pistol".into(),
             },
             PrivateActor {
                 name: "P2".into(),
                 kind: second,
                 difficulty: 1,
+                sidearm: "pistol".into(),
             },
         ],
         training_completed: 0,

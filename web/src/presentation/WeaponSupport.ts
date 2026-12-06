@@ -10,6 +10,7 @@ const SUPPORT_GRIP: Partial<Record<string, { x: number; y: number }>> = {
   rocket: { x: 91, y: 42 },
   gatling: { x: 92, y: 41 },
   cannon: { x: 92, y: 41 },
+  hellfire: { x: 92, y: 42 },
 };
 
 export function supportGrip(id: WeaponId): { x: number; y: number } | null {

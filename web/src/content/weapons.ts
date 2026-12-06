@@ -1,5 +1,5 @@
-import { createWeaponInstance } from '../game/core/types';
-import type { WeaponDefinition, WeaponId, WeaponInstance } from '../game/core/types';
+import { createWeaponInstance, weaponMobility } from '../game/core/types';
+import type { PistolId, WeaponDefinition, WeaponGrade, WeaponId, WeaponInstance } from '../game/core/types';
 
 const DEG = Math.PI / 180;
 
@@ -32,163 +32,192 @@ const DEG = Math.PI / 180;
  * unnecessary; rockets stay slow enough to be dodged.
  */
 export const BASIC_PISTOL: WeaponDefinition = {
-  id: 'pistol', name: '基础手枪', tier: 'standard', interval: 0.3,
+  id: 'pistol', name: '基础手枪', tier: 'standard', grade: 'mid', interval: 0.3,
   // Sidearm: one hit nudges; sustained fire still contests an approach.
-  projectileSpeed: 1600, range: 750, knockback: 360, recoil: 12, maxAmmo: null,
+  projectileSpeed: 1600, range: 750, knockback: 360, recoil: 12,
+  maxAmmo: 12, infiniteReserve: true, reloadTime: 1.1, mobility: 0.96,
   pellets: 1, spreadRadians: 0,
 };
 
 export const SMG: WeaponDefinition = {
-  id: 'smg', name: '冲锋枪', tier: 'standard', interval: 0.075,
-  projectileSpeed: 1650, range: 520, knockback: 200, recoil: 9, maxAmmo: 30,
-  reserveAmmo: 90, reloadTime: 1.3, pellets: 1, spreadRadians: 0,
+  id: 'smg', name: '冲锋枪', tier: 'standard', interval: 0.06,
+  projectileSpeed: 1620, range: 865, knockback: 108, recoil: 6,
+  maxAmmo: 35, reserveAmmo: 140, reloadTime: 1.15, mobility: 0.89,
+  pellets: 1, spreadRadians: 0,
 };
 
 export const RIFLE: WeaponDefinition = {
-  id: 'rifle', name: '突击步枪', tier: 'standard', interval: 0.2,
-  projectileSpeed: 2100, range: 860, knockback: 400, recoil: 16, maxAmmo: 30,
-  reserveAmmo: 90, reloadTime: 1.4, pellets: 1, spreadRadians: 0,
+  id: 'rifle', name: '突击步枪', tier: 'standard', interval: 0.12,
+  projectileSpeed: 2100, range: 960, knockback: 190, recoil: 15,
+  maxAmmo: 32, reserveAmmo: 96, reloadTime: 1.4, mobility: 0.84,
+  pellets: 1, spreadRadians: 0,
 };
 
 export const SHOTGUN: WeaponDefinition = {
-  id: 'shotgun', name: '霰弹枪', tier: 'standard', interval: 0.75,
-  projectileSpeed: 1500, range: 300, knockback: 240, recoil: 32, maxAmmo: 6,
-  reserveAmmo: 18, reloadTime: 1.2, pellets: 5, spreadRadians: 9 * DEG,
-  impulseCap: 1250,
+  id: 'shotgun', name: '霰弹枪', tier: 'standard', interval: 0.95,
+  projectileSpeed: 1550, range: 215, knockback: 440, recoil: 36,
+  maxAmmo: 6, reserveAmmo: 24, reloadTime: 1.4, mobility: 0.85,
+  pellets: 5, spreadRadians: 4.5 * DEG,
+  impulseCap: 2350, rangeFalloffMin: 0.73,
 };
 
 export const SNIPER: WeaponDefinition = {
-  id: 'sniper', name: '狙击枪', tier: 'standard', interval: 1,
-  projectileSpeed: 3200, range: 1200, knockback: 1150, recoil: 50, maxAmmo: 5,
-  reserveAmmo: 30, reloadTime: 1.4, pellets: 1, spreadRadians: 0,
+  id: 'sniper', name: '狙击枪', tier: 'standard', interval: 1.05,
+  projectileSpeed: 3350, range: 1450, knockback: 3050, recoil: 64,
+  maxAmmo: 5, reserveAmmo: 25, reloadTime: 1.5, mobility: 0.78,
+  pellets: 1, spreadRadians: 0, impulseCap: 3200,
 };
 
 export const ROCKET: WeaponDefinition = {
-  id: 'rocket', name: '火箭筒', tier: 'standard', interval: 1.2,
-  projectileSpeed: 760, range: 950, knockback: 2000, recoil: 54, maxAmmo: 1,
-  reserveAmmo: 6, reloadTime: 1.6, pellets: 1, spreadRadians: 0,
-  explosion: { radius: 220, centerImpulse: 2000, edgeImpulse: 700 },
+  id: 'rocket', name: '火箭筒', tier: 'standard', interval: 1.35,
+  projectileSpeed: 1600, range: 980, knockback: 2250, recoil: 56,
+  maxAmmo: 1, reserveAmmo: 6, reloadTime: 2.3, mobility: 0.77,
+  pellets: 1, spreadRadians: 0,
+  explosion: { radius: 230, centerImpulse: 2250, edgeImpulse: 1000, proximityRadius: 72 },
 };
 
-/** Ultimate: fastest sustained suppression in the game, 150-round box + 150 reserve. */
+/** Ultimate: 300/900 belt, 0.5 s spin-up at rifle mean cadence (0.12 s), then 1.5x fastest SMG speed. */
 export const GATLING: WeaponDefinition = {
-  id: 'gatling', name: '加特林', tier: 'ultimate', interval: 0.045,
-  projectileSpeed: 2300, range: 920, knockback: 310, recoil: 8, recoilY: 1.5,
-  maxAmmo: 150, reserveAmmo: 150, reloadTime: 1.8, pellets: 1, spreadRadians: 1.2 * DEG,
-  impulseCap: 1350,
+  id: 'gatling', name: '加特林', tier: 'ultimate', interval: 1 / 30,
+  spinUpTime: 0.5, spinUpInterval: 0.12,
+  projectileSpeed: 2300, range: 960, knockback: 115, recoil: 18, recoilY: 1.5,
+  maxAmmo: 300, reserveAmmo: 900, reloadTime: 2.0, mobility: 0.75,
+  pellets: 1, spreadRadians: 1.5 * DEG,
+  impulseCap: 1550,
 };
 
-/** Ultimate: anti-materiel rail cannon; one clean hit launches across the entire arena. */
+/** Ultimate: anti-materiel rail cannon; 1.5x fastest sniper cadence, 3x standard heavy sniper power. */
 export const CANNON: WeaponDefinition = {
-  id: 'cannon', name: '重炮狙击枪', tier: 'ultimate', interval: 1.35,
-  projectileSpeed: 3800, range: 1800, knockback: 3400, recoil: 65, recoilY: 14,
-  maxAmmo: 3, reserveAmmo: 6, reloadTime: 1.7, pellets: 1, spreadRadians: 0,
-  impulseCap: 3600,
+  id: 'cannon', name: '重炮狙击枪', tier: 'ultimate', interval: 0.6,
+  projectileSpeed: 4200, range: 1800, knockback: 9150, recoil: 95, recoilY: 16,
+  maxAmmo: 3, reserveAmmo: 6, reloadTime: 1.8, mobility: 0.75,
+  pellets: 1, spreadRadians: 0,
+  impulseCap: 9400,
+};
+
+/** Ultimate: guided hellfire rocket launcher; 1.2x standard rocket cadence, tracks nearest enemy. */
+export const HELLFIRE: WeaponDefinition = {
+  id: 'hellfire', name: '地狱火箭筒', tier: 'ultimate', interval: 1.125,
+  projectileSpeed: 1600, range: 1400, knockback: 3150, recoil: 68, recoilY: 16,
+  maxAmmo: 3, reserveAmmo: 6, reloadTime: 2.3, mobility: 0.75,
+  pellets: 1, spreadRadians: 0,
+  explosion: { radius: 260, centerImpulse: 3150, edgeImpulse: 1350, proximityRadius: 85 },
+  homing: { turnRate: 4.2, acquireRadius: 900 },
 };
 
 /**
- * Concrete 17-model catalog. Generic family ids above remain valid aliases for
- * training / old saves; drops and the armory use these named models.
+ * Concrete 18-model catalog (6 standard families x low / mid / high grades).
+ * Generic family ids above remain valid aliases for training / old saves.
  */
 export const P1911: WeaponDefinition = {
-  id: 'p1911', name: 'P1911', family: 'pistol', tier: 'standard', interval: 0.2,
-  projectileSpeed: 1550, range: 620, knockback: 300, recoil: 22, recoilY: 3,
-  maxAmmo: 10, reserveAmmo: 40, reloadTime: 1, pellets: 1, spreadRadians: 0,
+  id: 'p1911', name: 'P1911', family: 'pistol', tier: 'standard', grade: 'low', interval: 0.2,
+  projectileSpeed: 1550, range: 640, knockback: 300, recoil: 18, recoilY: 2.5,
+  maxAmmo: 10, infiniteReserve: true, reloadTime: 1.0, mobility: 0.98, pellets: 1, spreadRadians: 0,
 };
 
 export const DEAGLE: WeaponDefinition = {
-  id: 'deagle', name: 'Deagle', family: 'pistol', tier: 'standard', interval: 0.46,
-  projectileSpeed: 1900, range: 820, knockback: 620, recoil: 46, recoilY: 10,
-  maxAmmo: 8, reserveAmmo: 32, reloadTime: 1.2, pellets: 1, spreadRadians: 0,
+  id: 'deagle', name: 'Deagle', family: 'pistol', tier: 'standard', grade: 'high', interval: 0.46,
+  projectileSpeed: 1900, range: 820, knockback: 620, recoil: 44, recoilY: 9,
+  maxAmmo: 8, infiniteReserve: true, reloadTime: 1.25, mobility: 0.93, pellets: 1, spreadRadians: 0,
 };
 
 export const UMP45: WeaponDefinition = {
-  id: 'ump45', name: 'UMP45', family: 'smg', tier: 'standard', interval: 0.075,
-  projectileSpeed: 1600, range: 560, knockback: 250, recoil: 10, recoilY: 2.5,
-  maxAmmo: 30, reserveAmmo: 90, reloadTime: 1.3, pellets: 1, spreadRadians: 0,
+  id: 'ump45', name: 'UMP45', family: 'smg', tier: 'standard', grade: 'mid', interval: 0.06,
+  projectileSpeed: 1620, range: 865, knockback: 108, recoil: 6, recoilY: 1.8,
+  maxAmmo: 35, reserveAmmo: 140, reloadTime: 1.15, mobility: 0.89, pellets: 1, spreadRadians: 0,
 };
 
 export const VECTOR: WeaponDefinition = {
-  id: 'vector', name: 'Vector', family: 'smg', tier: 'standard', interval: 0.05,
-  projectileSpeed: 1500, range: 470, knockback: 210, recoil: 4, recoilY: 1.2,
-  maxAmmo: 22, reserveAmmo: 66, reloadTime: 1.1, pellets: 1, spreadRadians: 0,
+  id: 'vector', name: 'Vector', family: 'smg', tier: 'standard', grade: 'high', interval: 0.05,
+  projectileSpeed: 1580, range: 855, knockback: 95, recoil: 5, recoilY: 1.2,
+  maxAmmo: 28, reserveAmmo: 112, reloadTime: 1.05, mobility: 0.88, pellets: 1, spreadRadians: 0,
 };
 
 export const UZI: WeaponDefinition = {
-  id: 'uzi', name: 'UZI', family: 'smg', tier: 'standard', interval: 0.055,
-  projectileSpeed: 1450, range: 440, knockback: 220, recoil: 4, recoilY: 1,
-  maxAmmo: 32, reserveAmmo: 96, reloadTime: 1.1, pellets: 1, spreadRadians: 0,
+  id: 'uzi', name: 'UZI', family: 'smg', tier: 'standard', grade: 'low', interval: 0.058,
+  projectileSpeed: 1500, range: 840, knockback: 100, recoil: 5, recoilY: 1.0,
+  maxAmmo: 40, reserveAmmo: 160, reloadTime: 1.2, mobility: 0.91, pellets: 1, spreadRadians: 0,
 };
 
 export const M416: WeaponDefinition = {
-  id: 'm416', name: 'M416', family: 'rifle', tier: 'standard', interval: 1 / 12,
-  projectileSpeed: 2100, range: 860, knockback: 380, recoil: 13, recoilY: 3.5,
-  maxAmmo: 30, reserveAmmo: 90, reloadTime: 1.4, pellets: 1, spreadRadians: 0,
+  id: 'm416', name: 'M416', family: 'rifle', tier: 'standard', grade: 'low', interval: 0.115,
+  projectileSpeed: 2050, range: 945, knockback: 175, recoil: 12, recoilY: 3.0,
+  maxAmmo: 30, reserveAmmo: 90, reloadTime: 1.35, mobility: 0.86, pellets: 1, spreadRadians: 0,
 };
 
 export const AKM: WeaponDefinition = {
-  id: 'akm', name: 'AKM', family: 'rifle', tier: 'standard', interval: 0.1,
-  projectileSpeed: 2000, range: 780, knockback: 520, recoil: 24, recoilY: 8,
-  maxAmmo: 30, reserveAmmo: 75, reloadTime: 1.5, pellets: 1, spreadRadians: 0,
+  id: 'akm', name: 'AKM', family: 'rifle', tier: 'standard', grade: 'high', interval: 0.125,
+  projectileSpeed: 2100, range: 960, knockback: 210, recoil: 21, recoilY: 7.0,
+  maxAmmo: 32, reserveAmmo: 96, reloadTime: 1.5, mobility: 0.83, pellets: 1, spreadRadians: 0,
 };
 
 export const SCAR_L: WeaponDefinition = {
-  id: 'scar-l', name: 'SCAR-L', family: 'rifle', tier: 'standard', interval: 0.1,
-  projectileSpeed: 2200, range: 920, knockback: 480, recoil: 15, recoilY: 4.5,
-  maxAmmo: 30, reserveAmmo: 90, reloadTime: 1.4, pellets: 1, spreadRadians: 0,
+  id: 'scar-l', name: 'SCAR-L', family: 'rifle', tier: 'standard', grade: 'mid', interval: 0.12,
+  projectileSpeed: 2150, range: 970, knockback: 190, recoil: 15, recoilY: 4.5,
+  maxAmmo: 35, reserveAmmo: 105, reloadTime: 1.4, mobility: 0.84, pellets: 1, spreadRadians: 0,
 };
 
 export const S686: WeaponDefinition = {
-  id: 's686', name: 'S686', family: 'shotgun', tier: 'standard', interval: 0.3,
-  projectileSpeed: 1500, range: 360, knockback: 270, recoil: 30, recoilY: 9,
-  maxAmmo: 2, reserveAmmo: 20, reloadTime: 1, pellets: 6, spreadRadians: 8 * DEG,
-  impulseCap: 1720,
+  id: 's686', name: 'S686', family: 'shotgun', tier: 'standard', grade: 'mid', interval: 0.65,
+  projectileSpeed: 1550, range: 220, knockback: 405, recoil: 34, recoilY: 9,
+  maxAmmo: 2, reserveAmmo: 20, reloadTime: 1.25, mobility: 0.85, pellets: 6, spreadRadians: 4.5 * DEG,
+  impulseCap: 2600, rangeFalloffMin: 0.73,
 };
 
 export const S1897: WeaponDefinition = {
-  id: 's1897', name: 'S1897', family: 'shotgun', tier: 'standard', interval: 0.85,
-  projectileSpeed: 1450, range: 340, knockback: 250, recoil: 30, recoilY: 8,
-  maxAmmo: 7, reserveAmmo: 35, reloadTime: 1.5, pellets: 7, spreadRadians: 7 * DEG,
-  impulseCap: 1800,
+  id: 's1897', name: 'S1897', family: 'shotgun', tier: 'standard', grade: 'high', interval: 1.15,
+  projectileSpeed: 1500, range: 215, knockback: 395, recoil: 38, recoilY: 9,
+  maxAmmo: 7, reserveAmmo: 28, reloadTime: 1.6, mobility: 0.83, pellets: 7, spreadRadians: 4 * DEG,
+  impulseCap: 2950, rangeFalloffMin: 0.74,
 };
 
 export const S12K: WeaponDefinition = {
-  id: 's12k', name: 'S12K', family: 'shotgun', tier: 'standard', interval: 0.4,
-  projectileSpeed: 1600, range: 290, knockback: 260, recoil: 26, recoilY: 7,
-  maxAmmo: 8, reserveAmmo: 40, reloadTime: 1.3, pellets: 5, spreadRadians: 8 * DEG,
-  impulseCap: 1350,
+  id: 's12k', name: 'S12K', family: 'shotgun', tier: 'standard', grade: 'low', interval: 0.75,
+  projectileSpeed: 1600, range: 210, knockback: 420, recoil: 28, recoilY: 7,
+  maxAmmo: 8, reserveAmmo: 32, reloadTime: 1.35, mobility: 0.86, pellets: 5, spreadRadians: 4.5 * DEG,
+  impulseCap: 2250, rangeFalloffMin: 0.73,
 };
 
 export const KAR98K: WeaponDefinition = {
-  id: 'kar98k', name: 'Kar98k', family: 'sniper', tier: 'standard', interval: 1,
-  projectileSpeed: 3000, range: 1250, knockback: 1150, recoil: 50, recoilY: 12,
-  maxAmmo: 5, reserveAmmo: 30, reloadTime: 1.4, pellets: 1, spreadRadians: 0,
+  id: 'kar98k', name: 'Kar98k', family: 'sniper', tier: 'standard', grade: 'low', interval: 0.9,
+  projectileSpeed: 3000, range: 1350, knockback: 2050, recoil: 46, recoilY: 10,
+  maxAmmo: 5, reserveAmmo: 25, reloadTime: 1.35, mobility: 0.9, pellets: 1, spreadRadians: 0,
+  impulseCap: 2200,
 };
 
 export const M24: WeaponDefinition = {
-  id: 'm24', name: 'M24', family: 'sniper', tier: 'standard', interval: 0.9,
-  projectileSpeed: 3200, range: 1300, knockback: 1300, recoil: 54, recoilY: 13,
-  maxAmmo: 5, reserveAmmo: 30, reloadTime: 1.3, pellets: 1, spreadRadians: 0,
+  id: 'm24', name: 'M24', family: 'sniper', tier: 'standard', grade: 'mid', interval: 1.05,
+  projectileSpeed: 3350, range: 1450, knockback: 3050, recoil: 64, recoilY: 14,
+  maxAmmo: 5, reserveAmmo: 25, reloadTime: 1.5, mobility: 0.78, pellets: 1, spreadRadians: 0,
+  impulseCap: 3200,
 };
 
 export const AWM: WeaponDefinition = {
-  id: 'awm', name: 'AWM', family: 'sniper', tier: 'standard', interval: 1.25,
-  projectileSpeed: 3400, range: 1450, knockback: 1800, recoil: 72, recoilY: 18,
-  maxAmmo: 5, reserveAmmo: 25, reloadTime: 1.6, pellets: 1, spreadRadians: 0,
+  id: 'awm', name: 'AWM', family: 'sniper', tier: 'standard', grade: 'high', interval: 1.3,
+  projectileSpeed: 3700, range: 1550, knockback: 3550, recoil: 82, recoilY: 18,
+  maxAmmo: 5, reserveAmmo: 20, reloadTime: 1.7, mobility: 0.74, pellets: 1, spreadRadians: 0,
+  impulseCap: 3750,
+};
+
+export const M72: WeaponDefinition = {
+  id: 'm72', name: 'M72 轻火箭', family: 'rocket', tier: 'standard', grade: 'low', interval: 1.2,
+  projectileSpeed: 1600, range: 920, knockback: 1880, recoil: 46, recoilY: 14,
+  maxAmmo: 1, reserveAmmo: 7, reloadTime: 2.1, mobility: 0.81, pellets: 1, spreadRadians: 0,
+  explosion: { radius: 205, centerImpulse: 1880, edgeImpulse: 880, proximityRadius: 65 },
 };
 
 export const RPG7: WeaponDefinition = {
-  id: 'rpg7', name: 'RPG-7', family: 'rocket', tier: 'standard', interval: 1.2,
-  projectileSpeed: 720, range: 950, knockback: 2000, recoil: 54, recoilY: 16,
-  maxAmmo: 1, reserveAmmo: 6, reloadTime: 1.6, pellets: 1, spreadRadians: 0,
-  explosion: { radius: 220, centerImpulse: 2000, edgeImpulse: 700 },
+  id: 'rpg7', name: 'RPG-7', family: 'rocket', tier: 'standard', grade: 'mid', interval: 1.35,
+  projectileSpeed: 1600, range: 980, knockback: 2250, recoil: 56, recoilY: 16,
+  maxAmmo: 1, reserveAmmo: 6, reloadTime: 2.3, mobility: 0.77, pellets: 1, spreadRadians: 0,
+  explosion: { radius: 230, centerImpulse: 2250, edgeImpulse: 1000, proximityRadius: 72 },
 };
 
 export const AT4: WeaponDefinition = {
-  id: 'at4', name: 'AT4', family: 'rocket', tier: 'standard', interval: 1.4,
-  projectileSpeed: 800, range: 1050, knockback: 2200, recoil: 60, recoilY: 18,
-  maxAmmo: 1, reserveAmmo: 5, reloadTime: 1.8, pellets: 1, spreadRadians: 0,
-  explosion: { radius: 200, centerImpulse: 2200, edgeImpulse: 800 },
+  id: 'at4', name: 'AT4', family: 'rocket', tier: 'standard', grade: 'high', interval: 1.55,
+  projectileSpeed: 1600, range: 1060, knockback: 2750, recoil: 66, recoilY: 18,
+  maxAmmo: 1, reserveAmmo: 5, reloadTime: 2.6, mobility: 0.72, pellets: 1, spreadRadians: 0,
+  explosion: { radius: 250, centerImpulse: 2750, edgeImpulse: 1200, proximityRadius: 80 },
 };
 
 export const WEAPON_MODELS: Readonly<Partial<Record<WeaponId, WeaponDefinition>>> = {
@@ -197,26 +226,24 @@ export const WEAPON_MODELS: Readonly<Partial<Record<WeaponId, WeaponDefinition>>
   m416: M416, akm: AKM, 'scar-l': SCAR_L,
   s686: S686, s1897: S1897, s12k: S12K,
   kar98k: KAR98K, m24: M24, awm: AWM,
-  rpg7: RPG7, at4: AT4,
+  m72: M72, rpg7: RPG7, at4: AT4,
 };
 
-const ARMORY_IDS = [
-  'pistol', 'p1911', 'deagle',
-  'ump45', 'vector', 'uzi',
-  'm416', 'akm', 'scar-l',
-  's686', 's1897', 's12k',
-  'kar98k', 'm24', 'awm',
-  'rpg7', 'at4',
-] as const;
+export const WEAPON_GRADE_LABELS: Readonly<Record<WeaponGrade, string>> = {
+  low: '下品',
+  mid: '中品',
+  high: '上品',
+};
 
 /** Short, player-facing role labels shown in the armory. */
-export const WEAPON_ROLES: Readonly<Record<(typeof ARMORY_IDS)[number], string>> = {
-  pistol: '基准 · 全能', p1911: '快速点射', deagle: '重手炮',
-  ump45: '稳健压制', vector: '极速爆发', uzi: '弹幕压制',
-  m416: '均衡步枪', akm: '重击步枪', 'scar-l': '远距精准',
-  s686: '双管爆发', s1897: '泵动重击', s12k: '半自动霰弹',
-  kar98k: '精准狙击', m24: '快速狙击', awm: '重狙',
-  rpg7: '范围重击', at4: '高爆重击',
+export const WEAPON_ROLES: Readonly<Partial<Record<WeaponId, string>>> = {
+  p1911: '轻快点射', pistol: '基准 · 全能', deagle: '重手炮',
+  uzi: '大容弹幕', ump45: '稳健压制', vector: '极速爆发',
+  m416: '轻稳步枪', 'scar-l': '精准步枪', akm: '重击步枪',
+  s12k: '连喷霰弹', s686: '双管爆发', s1897: '重泵秒杀',
+  kar98k: '轻狙 · 鸟狙', m24: '全屏重狙', awm: '顶配重狙',
+  m72: '轻型近炸', rpg7: '均衡近炸', at4: '重型高爆',
+  gatling: '预热狂潮 · 终极', cannon: '轨道重炮 · 终极', hellfire: '追踪炼狱 · 终极',
 };
 
 /**
@@ -248,25 +275,49 @@ export function weaponRole(id: WeaponId): string {
   return WEAPON_ROLES[id as keyof typeof WEAPON_ROLES] ?? '标准';
 }
 
-/** The 17 concrete models in armory order; P92 is the baseline pistol. */
+export const PISTOL_IDS: readonly PistolId[] = ['pistol', 'p1911', 'deagle'];
+
+export const PISTOL_WEAPONS: readonly WeaponDefinition[] = [BASIC_PISTOL, P1911, DEAGLE];
+
+export function isPistolId(value: unknown): value is PistolId {
+  return value === 'pistol' || value === 'p1911' || value === 'deagle';
+}
+
+export function normalizePistolId(value: unknown, fallback: PistolId = 'pistol'): PistolId {
+  return isPistolId(value) ? value : fallback;
+}
+
+/** Percentage slowdown caused by a weapon's weight (e.g. 0.96 -> 4). */
+export function weaponWeightPenalty(weapon: Pick<WeaponDefinition, 'mobility'>): number {
+  return Math.round((1 - weaponMobility(weapon)) * 100);
+}
+
+export function weaponGradeLabel(weapon: Pick<WeaponDefinition, 'tier' | 'grade'>): string {
+  if (weapon.tier === 'ultimate') return '终极';
+  return weapon.grade ? WEAPON_GRADE_LABELS[weapon.grade] : '标准';
+}
+
+/** The 18 concrete models in armory order (6 families x low/mid/high); P92 is the baseline mid pistol. */
 export const ARMORY_WEAPONS: readonly WeaponDefinition[] = [
-  BASIC_PISTOL, P1911, DEAGLE,
-  UMP45, VECTOR, UZI,
-  M416, AKM, SCAR_L,
-  S686, S1897, S12K,
+  P1911, BASIC_PISTOL, DEAGLE,
+  UZI, UMP45, VECTOR,
+  M416, SCAR_L, AKM,
+  S12K, S686, S1897,
   KAR98K, M24, AWM,
-  RPG7, AT4,
+  M72, RPG7, AT4,
 ];
 
-/** Training hotbar order; also the stable 1-8 selection order. */
+export const ULTIMATE_WEAPONS: readonly WeaponDefinition[] = [GATLING, CANNON, HELLFIRE];
+
+/** Training hotbar order; also the stable 1-9 selection order. */
 export const WEAPON_SLOTS: readonly WeaponId[] = [
-  'pistol', 'smg', 'rifle', 'shotgun', 'sniper', 'rocket', 'gatling', 'cannon',
+  'pistol', 'smg', 'rifle', 'shotgun', 'sniper', 'rocket', 'gatling', 'cannon', 'hellfire',
 ];
 
-/** Eight families are registered; the rocket payload is resolved by ExplosionSystem. */
+/** Nine families are registered; rocket/hellfire payloads are resolved by ExplosionSystem. */
 export const WEAPONS: Readonly<Partial<Record<WeaponId, WeaponDefinition>>> = {
   pistol: BASIC_PISTOL, smg: SMG, rifle: RIFLE, shotgun: SHOTGUN, sniper: SNIPER, rocket: ROCKET,
-  gatling: GATLING, cannon: CANNON,
+  gatling: GATLING, cannon: CANNON, hellfire: HELLFIRE,
 };
 
 export function getWeapon(id: WeaponId): WeaponDefinition {

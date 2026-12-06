@@ -499,7 +499,7 @@ impl BotController {
         let magazine = actor.weapon.ammo;
         let low_magazine = matches!((magazine, weapon.max_ammo), (Some(current), Some(capacity))
             if current <= (capacity as i32 / 4).max(1))
-            && actor.weapon.reserve > 0
+            && (weapon.infinite_reserve || actor.weapon.reserve > 0)
             && actor.reload_remaining <= 1e-8;
 
         self.held = ActorInput {

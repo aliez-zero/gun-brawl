@@ -46,7 +46,7 @@ export const KEY_BINDINGS = DEFAULT_KEY_BINDINGS;
 const RESERVED = new Set([
   'Escape', 'Tab', 'F5', 'F11', 'F12',
   'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'MetaLeft', 'MetaRight',
-  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8',
+  'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9',
 ]);
 
 /** Human-readable label for a KeyboardEvent.code value. */

@@ -1,9 +1,53 @@
-import { BASIC_PISTOL, weaponMuzzle } from '../../../src/content/weapons';
-import { MOVEMENT } from '../../../src/game/core/constants';
+import { getWeapon, weaponMuzzle } from '../../../src/content/weapons';
+import { ACTOR_HEIGHT, MOVEMENT } from '../../../src/game/core/constants';
 import { actorRect, addImpulse, segmentRect } from '../core/math';
-import type { ActorInput, ActorState, BattleEvent, MatchState, Vec2 } from '../../../src/game/core/types';
+import type { ActorInput, ActorState, BattleEvent, MatchState, Projectile, Vec2 } from '../../../src/game/core/types';
 import { applyExplosionHits, ExplosionSystem } from './ExplosionSystem';
 import { hasAmmo, revertToPistol, startReload, tickReload } from './WeaponSystem';
+
+function clamp(value: number, min: number, max: number): number {
+  return value < min ? min : value > max ? max : value;
+}
+
+function segmentPointClosest(from: Vec2, to: Vec2, point: Vec2): { fraction: number; distance: number } {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const lenSq = dx * dx + dy * dy;
+  const fraction = lenSq <= 1e-12
+    ? 0
+    : clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / lenSq, 0, 1);
+  const cx = from.x + dx * fraction;
+  const cy = from.y + dy * fraction;
+  return { fraction, distance: Math.hypot(point.x - cx, point.y - cy) };
+}
+
+function steerHoming(projectile: Projectile, actors: readonly ActorState[], dt: number): void {
+  const homing = projectile.homing;
+  if (!homing || homing.turnRate <= 0 || homing.acquireRadius <= 0) return;
+  const speed = Math.hypot(projectile.velocity.x, projectile.velocity.y);
+  if (speed <= 1e-8) return;
+  let bestDist = Infinity;
+  let bestTarget: Vec2 | null = null;
+  for (const actor of actors) {
+    if (actor.status !== 'alive' || actor.config.id === projectile.owner) continue;
+    const target = { x: actor.position.x, y: actor.position.y - ACTOR_HEIGHT / 2 };
+    const dist = Math.hypot(target.x - projectile.position.x, target.y - projectile.position.y);
+    if (dist <= homing.acquireRadius && dist < bestDist) {
+      bestDist = dist;
+      bestTarget = target;
+    }
+  }
+  if (!bestTarget) return;
+  const desired = Math.atan2(bestTarget.y - projectile.position.y, bestTarget.x - projectile.position.x);
+  const current = Math.atan2(projectile.velocity.y, projectile.velocity.x);
+  let diff = desired - current;
+  while (diff > Math.PI) diff -= 2 * Math.PI;
+  while (diff < -Math.PI) diff += 2 * Math.PI;
+  const maxTurn = homing.turnRate * dt;
+  const next = current + clamp(diff, -maxTurn, maxTurn);
+  projectile.velocity = { x: Math.cos(next) * speed, y: Math.sin(next) * speed };
+  projectile.direction = projectile.velocity.x < 0 ? -1 : 1;
+}
 
 export class CombatSystem {
   private nextProjectile = 0;
@@ -12,15 +56,26 @@ export class CombatSystem {
   update(state: MatchState, inputs: ReadonlyMap<string, ActorInput>, dt: number, events: BattleEvent[]): void {
     for (const actor of state.actors) {
       actor.fireCooldown = Math.max(0, actor.fireCooldown - dt);
-      if (actor.status !== 'alive') continue;
+      if (actor.status !== 'alive') { actor.spinUpElapsed = 0; continue; }
       tickReload(actor, dt);
       const input = inputs.get(actor.config.id);
-      if (!input) continue;
+      if (!input) { actor.spinUpElapsed = 0; continue; }
       if (input.reloadPressed && startReload(actor)) {
         events.push({ type: 'reload-start', actorId: actor.config.id, position: { ...actor.position }, weaponId: actor.weapon.definition.id });
       }
-      if (!input.shootHeld || actor.fireCooldown > 1e-8 || actor.reloadRemaining > 1e-8) continue;
+      const spinUpTime = actor.weapon.definition.spinUpTime;
+      const hasSpinUp = spinUpTime !== undefined && spinUpTime > 1e-8;
+      if (!input.shootHeld || actor.reloadRemaining > 1e-8 || !hasSpinUp) {
+        actor.spinUpElapsed = 0;
+      }
+      if (!input.shootHeld || actor.reloadRemaining > 1e-8) continue;
+      const spinUpBeforeShot = actor.spinUpElapsed ?? 0;
+      if (hasSpinUp) {
+        actor.spinUpElapsed = Math.min(spinUpTime, spinUpBeforeShot + dt);
+      }
+      if (actor.fireCooldown > 1e-8) continue;
       if (!hasAmmo(actor)) {
+        actor.spinUpElapsed = 0;
         // Empty magazine: start a reload when reserve is available. Only a truly
         // depleted loadout reverts, and that frame never grants a free pistol shot.
         if (startReload(actor)) {
@@ -28,14 +83,17 @@ export class CombatSystem {
           continue;
         }
         revertToPistol(actor);
-        actor.fireCooldown = Math.max(actor.fireCooldown, BASIC_PISTOL.interval);
+        actor.fireCooldown = Math.max(actor.fireCooldown, getWeapon(actor.config.sidearm ?? 'pistol').interval);
         continue;
       }
 
       const weapon = actor.weapon.definition;
       const ammo = actor.weapon.ammoRemaining;
       actor.protectionRemaining = 0;
-      actor.fireCooldown = weapon.interval;
+      const cadence = weapon.spinUpTime !== undefined && weapon.spinUpTime > 1e-8 && spinUpBeforeShot + 1e-8 < weapon.spinUpTime
+        ? (weapon.spinUpInterval ?? weapon.interval)
+        : weapon.interval;
+      actor.fireCooldown = cadence;
       const muzzle = weaponMuzzle(weapon.id);
       const position = { x: actor.position.x + actor.facing * muzzle.x, y: actor.position.y + muzzle.y };
       const pellets = Math.max(1, Math.floor(weapon.pellets));
@@ -50,8 +108,11 @@ export class CombatSystem {
           },
           impulse: { x: actor.facing * weapon.knockback, y: -weapon.knockback * 0.2 },
           distanceRemaining: weapon.range,
+          maxRange: weapon.range,
+          ...(weapon.rangeFalloffMin !== undefined ? { rangeFalloffMin: weapon.rangeFalloffMin } : {}),
           ...(weapon.explosion ? { explosion: { ...weapon.explosion } } : {}),
           ...(weapon.impulseCap ? { impulseCap: weapon.impulseCap } : {}),
+          ...(weapon.homing ? { homing: { ...weapon.homing } } : {}),
         });
       }
       addImpulse(actor, -actor.facing * weapon.recoil, -(weapon.recoilY ?? 0));
@@ -60,7 +121,7 @@ export class CombatSystem {
       if (ammo !== null) {
         actor.weapon.ammoRemaining = ammo - 1;
         if (actor.weapon.ammoRemaining === 0) {
-          if (actor.weapon.reserveRemaining > 0) {
+          if (actor.weapon.definition.infiniteReserve || actor.weapon.reserveRemaining > 0) {
             // Emptying the magazine starts the reload immediately, even if the
             // player releases fire on the last round.
             if (startReload(actor)) {
@@ -69,7 +130,7 @@ export class CombatSystem {
           } else {
             revertToPistol(actor);
             // Preserve cadence: a depleted SMG cannot chain into a pistol shot at 0.1 s.
-            actor.fireCooldown = Math.max(actor.fireCooldown, BASIC_PISTOL.interval);
+            actor.fireCooldown = Math.max(actor.fireCooldown, getWeapon(actor.config.sidearm ?? 'pistol').interval);
           }
         }
       }
@@ -77,6 +138,7 @@ export class CombatSystem {
 
     state.projectiles = state.projectiles.filter((projectile) => {
       projectile.previous = { ...projectile.position };
+      steerHoming(projectile, state.actors, dt);
       const speed = Math.hypot(projectile.velocity.x, projectile.velocity.y);
       if (speed <= 1e-8) return false;
       const distance = Math.min(speed * dt, projectile.distanceRemaining);
@@ -91,10 +153,16 @@ export class CombatSystem {
         const hit = segmentRect(projectile.position, to, platform);
         if (hit !== null && hit < closest) { closest = hit; target = null; }
       }
+      const proximity = projectile.explosion?.proximityRadius;
       for (const actor of state.actors) {
         if (actor.status !== 'alive' || actor.config.id === projectile.owner) continue;
         const hit = segmentRect(projectile.position, to, actorRect(actor));
         if (hit !== null && hit < closest) { closest = hit; target = actor; }
+        if (proximity !== undefined && proximity > 1e-8) {
+          const center = { x: actor.position.x, y: actor.position.y - ACTOR_HEIGHT / 2 };
+          const { fraction, distance: proxDist } = segmentPointClosest(projectile.position, to, center);
+          if (proxDist <= proximity && fraction < closest) { closest = fraction; target = actor; }
+        }
       }
       if (closest !== Infinity) {
         if (projectile.explosion) {
@@ -104,11 +172,20 @@ export class CombatSystem {
           };
           this.explode(state, projectile, impact, events);
         } else if (target && target.protectionRemaining <= 0) {
+          const maxRange = projectile.maxRange ?? 0;
+          let falloff = 1;
+          if (projectile.rangeFalloffMin !== undefined && maxRange > 1e-8) {
+            const traveled = clamp(maxRange - projectile.distanceRemaining + distance * closest, 0, maxRange);
+            const frac = clamp(traveled / maxRange, 0, 1);
+            falloff = 1 - (1 - clamp(projectile.rangeFalloffMin, 0.1, 1)) * frac;
+          }
+          const ix = projectile.impulse.x * falloff;
+          const iy = projectile.impulse.y * falloff;
           addImpulse(
             target,
-            projectile.impulse.x,
-            projectile.impulse.y,
-            projectile.impulseCap ?? Math.max(MOVEMENT.maxImpulse, Math.hypot(projectile.impulse.x, projectile.impulse.y)),
+            ix,
+            iy,
+            projectile.impulseCap ?? Math.max(MOVEMENT.maxImpulse, Math.hypot(ix, iy)),
           );
           target.lastHit = { by: projectile.owner, at: state.elapsed };
           events.push({ type: 'hit', actorId: target.config.id, position: { ...target.position, y: target.position.y - 28 } });

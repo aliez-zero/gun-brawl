@@ -9,20 +9,19 @@ describe('projectile speed tiers', () => {
   it('separates families by screen-crossing time', () => {
     expect(cross('awm')).toBeLessThan(cross('m416'));
     expect(cross('m416')).toBeLessThan(cross('ump45'));
-    expect(cross('ump45')).toBeLessThan(cross('rpg7'));
+    expect(cross('rpg7')).toBeCloseTo(cross('pistol'), 4);
   });
 
-  it('keeps every bullet fast enough to read as a gunshot', () => {
+  it('keeps every bullet fast enough to read as a gunshot and rockets at baseline pistol speed', () => {
     for (const weapon of ARMORY_WEAPONS) {
-      if (weapon.family === 'rocket') continue;
       expect(weapon.projectileSpeed, `${weapon.id} speed`).toBeGreaterThanOrEqual(1400);
       expect(cross(weapon.id), `${weapon.id} crossing`).toBeLessThan(1);
     }
     for (const id of ['kar98k', 'm24', 'awm'] as const) {
-      expect(getWeapon(id).projectileSpeed, `${id} sniper speed`).toBeGreaterThanOrEqual(2800);
+      expect(getWeapon(id).projectileSpeed, `${id} sniper speed`).toBeGreaterThanOrEqual(3000);
     }
-    // Rockets stay slow on purpose: they must be dodgeable.
-    expect(cross('rpg7')).toBeGreaterThan(1.4);
+    expect(getWeapon('rpg7').projectileSpeed).toBe(getWeapon('pistol').projectileSpeed);
+    expect(getWeapon('at4').projectileSpeed).toBe(getWeapon('pistol').projectileSpeed);
   });
 
   it('orders the sniper and SMG trios by muzzle velocity', () => {

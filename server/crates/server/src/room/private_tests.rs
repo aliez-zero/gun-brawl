@@ -27,6 +27,7 @@ fn setup(mode: &str, kinds: &[u8]) -> PrivateMatch {
                 name: format!("Seat {index}"),
                 kind: *kind,
                 difficulty: 1,
+                sidearm: "pistol".into(),
             })
             .collect(),
         training_completed: 0,
@@ -226,7 +227,7 @@ fn training_credits_all_six_tasks_from_inputs_and_events_and_keeps_progress_on_r
     let awm = room.content.weapon_id("awm").unwrap();
     advance(&mut room, 181);
     input(&mut room, 0, 5, 0, HELD_FIRE, 0);
-    advance(&mut room, 32);
+    advance(&mut room, 12);
     assert_eq!(snapshot(&room).training_completed, 0b1111);
     assert_eq!(
         room.simulation.as_ref().unwrap().state.actors[1]
@@ -514,4 +515,86 @@ fn snapshots_report_full_reload_and_bomb_cooldowns_from_room_inputs() {
         assert_eq!(ready.actors[0].bomb_cooldown_ms, 0, "{}", weapon.id);
         assert_eq!(ready.bombs.len(), 1, "{}", weapon.id);
     }
+}
+
+#[test]
+fn private_match_applies_per_actor_sidearms_infinite_reserve_and_weight_mobility() {
+    let mut bad = setup("local-duel", &[1, 2]);
+    bad.actors[0].sidearm = "awm".into();
+    assert!(start(bad).is_err(), "non-pistol sidearm must be rejected");
+
+    let mut match_setup = setup("local-duel", &[1, 2]);
+    match_setup.actors[0].sidearm = "deagle".into();
+    match_setup.actors[1].sidearm = "p1911".into();
+    let (mut room, _rx) = start(match_setup).unwrap();
+    advance(&mut room, 180);
+
+    let initial = snapshot(&room);
+    let deagle = room.content.weapon_id("deagle").unwrap();
+    let p1911 = room.content.weapon_id("p1911").unwrap();
+    assert_eq!(initial.actors[0].weapon, deagle);
+    assert_eq!(initial.actors[0].ammo, 8);
+    assert_eq!(initial.actors[0].reserve, u16::MAX);
+    assert_eq!(initial.actors[1].weapon, p1911);
+    assert_eq!(initial.actors[1].ammo, 10);
+    assert_eq!(initial.actors[1].reserve, u16::MAX);
+
+    // Move both actors right for 20 ticks: P1911 (0.98) should outpace Deagle (0.93).
+    for seq in 1..=20 {
+        input(&mut room, 0, seq, 1, 0, 0);
+        input(&mut room, 1, seq, 1, 0, 0);
+        room.step();
+    }
+    let after = snapshot(&room);
+    assert!(
+        after.actors[1].vx > after.actors[0].vx,
+        "expected lighter p1911 ({}) to run faster than deagle ({})",
+        after.actors[1].vx,
+        after.actors[0].vx
+    );
+}
+
+#[test]
+fn gatling_300_900_ammo_survives_snapshot_and_hellfire_homes_on_target() {
+    let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
+    control(
+        &mut room,
+        PrivateAction::SelectWeapon {
+            weapon: "gatling".into(),
+        },
+    );
+    advance(&mut room, 182);
+    let snap = snapshot(&room);
+    assert_eq!(snap.actors[0].ammo, 300);
+    assert_eq!(snap.actors[0].reserve, 900);
+
+    // Switch to hellfire, place dummy above the firing line, and verify vertical steering.
+    control(
+        &mut room,
+        PrivateAction::SelectWeapon {
+            weapon: "hellfire".into(),
+        },
+    );
+    {
+        let state = &mut room.simulation.as_mut().unwrap().state;
+        state.actors[0].position = gunbrawl_core::types::Vec2::new(300.0, 500.0);
+        state.actors[0].facing = 1;
+        state.actors[1].position = gunbrawl_core::types::Vec2::new(720.0, 320.0);
+        state.actors[1].protection_remaining = 0.0;
+    }
+    input(&mut room, 0, 1, 0, HELD_FIRE, 0);
+    advance(&mut room, 6);
+    let rocket = room
+        .simulation
+        .as_ref()
+        .unwrap()
+        .state
+        .projectiles
+        .first()
+        .expect("hellfire missile in flight");
+    assert!(
+        rocket.velocity.y < -50.0,
+        "expected hellfire missile to steer upward toward target, got vy={}",
+        rocket.velocity.y
+    );
 }

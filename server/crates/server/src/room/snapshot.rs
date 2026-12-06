@@ -56,9 +56,13 @@ pub(super) fn build(
                 ammo: actor
                     .weapon
                     .ammo
-                    .map(|ammo| ammo.clamp(0, 254) as u8)
-                    .unwrap_or(255),
-                reserve: actor.weapon.reserve.clamp(0, 255) as u8,
+                    .map(|ammo| ammo.clamp(0, i32::from(u16::MAX - 1)) as u16)
+                    .unwrap_or(u16::MAX),
+                reserve: if state.config.weapon(actor.weapon.weapon).infinite_reserve {
+                    u16::MAX
+                } else {
+                    actor.weapon.reserve.clamp(0, i32::from(u16::MAX - 1)) as u16
+                },
                 fire_cd: (actor.fire_cooldown * 100.0).clamp(0.0, 255.0) as u8,
                 reload_ms: (actor.reload_remaining * 1000.0).round() as u16,
                 protection: (actor.protection_remaining * 10.0).clamp(0.0, 255.0) as u8,

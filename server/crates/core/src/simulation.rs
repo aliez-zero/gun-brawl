@@ -33,13 +33,14 @@ impl Simulation {
             .enumerate()
             .map(|(index, actor)| {
                 let spawn = config.map.spawns.get(index).copied().unwrap_or(Vec2::ZERO);
+                let starting = actor.sidearm.unwrap_or(config.starting_weapon);
                 create_actor(
                     actor.clone(),
                     spawn,
                     config.stocks,
                     config.map.width / 2.0,
-                    config.starting_weapon,
-                    &config.weapons[config.starting_weapon as usize],
+                    starting,
+                    &config.weapons[starting as usize],
                 )
             })
             .collect();
@@ -98,8 +99,14 @@ impl Simulation {
                 .copied()
                 .flatten()
                 .unwrap_or(ActorInput::IDLE);
+            let mobility = self
+                .state
+                .config
+                .weapons
+                .get(self.state.actors[index].weapon.weapon as usize)
+                .map_or(1.0, |weapon| weapon.mobility_scale());
             let map = &self.state.config.map;
-            move_actor(&mut self.state.actors[index], input, map, dt);
+            move_actor(&mut self.state.actors[index], input, map, dt, mobility);
         }
 
         update_combat(
@@ -147,6 +154,8 @@ impl Simulation {
                 && actor.status == ActorStatus::Alive
             {
                 equip_weapon(actor, id, weapon);
+                actor.fire_cooldown = 0.0;
+                actor.bombs_remaining = crate::constants::BOMB.per_life;
                 equipped = true;
             }
         }

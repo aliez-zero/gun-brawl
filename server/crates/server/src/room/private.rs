@@ -30,6 +30,13 @@ fn validate(content: &Content, setup: &PrivateMatch) -> Result<(GameMode, MapDef
     }) {
         return Err("角色名称或难度无效");
     }
+    if setup
+        .actors
+        .iter()
+        .any(|actor| !actor.sidearm.is_empty() && !content.is_pistol(&actor.sidearm))
+    {
+        return Err("随身手枪无效");
+    }
     let kinds: Vec<_> = setup.actors.iter().map(|actor| actor.kind).collect();
     let mode = match (setup.mode.as_str(), kinds.as_slice()) {
         ("duel-ai", [1, 3 | 5]) => GameMode::DuelAi,
@@ -85,12 +92,18 @@ impl Room {
                 5 => (SLOT_EXTERNAL, Control::External),
                 _ => unreachable!("validated roster"),
             };
+            let sidearm = if actor.sidearm.is_empty() {
+                "pistol".into()
+            } else {
+                actor.sidearm
+            };
             self.slots[index] = Slot {
                 kind,
                 player: if kind == SLOT_HUMAN { player.id } else { 0 },
                 name: actor.name,
                 ready: true,
                 difficulty: actor.difficulty,
+                sidearm,
             };
             controls.push((index, control));
         }

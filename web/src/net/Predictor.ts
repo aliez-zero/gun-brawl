@@ -20,6 +20,7 @@ export interface PredictedPose {
 }
 
 interface AuthoritativePose extends Omit<PredictedPose, 'dropRemaining'> {
+  weapon: number;
   groundedPlatform: number;
   dropPlatform: number;
   dropTimer: number;
@@ -48,6 +49,7 @@ interface Exports {
   gb_pose(handle: number, out: number): void;
   gb_set_pose(handle: number, x: number, y: number, vx: number, vy: number, facing: number, grounded: number, jumps: number): void;
   gb_set_impulse(handle: number, x: number, y: number): void;
+  gb_set_weapon?(handle: number, weapon: number): void;
   gb_set_movement_state(handle: number, ground: number, drop: number, dropTimer: number, coyoteTimer: number, jumpTimer: number): void;
   gb_free_solo(handle: number): void;
 }
@@ -62,7 +64,7 @@ export class Predictor {
     this.posePtr = this.exports.gb_alloc(10 * Float64Array.BYTES_PER_ELEMENT);
   }
 
-  static async load(url = 'predict.wasm?v=3'): Promise<Predictor | null> {
+  static async load(url = 'predict.wasm?v=4'): Promise<Predictor | null> {
     try {
       const response = await fetch(url);
       if (!response.ok) return null;
@@ -134,6 +136,7 @@ export class Predictor {
       pose.jumps,
     );
     this.exports.gb_set_impulse(handle, pose.impulseX, pose.impulseY);
+    this.exports.gb_set_weapon?.(handle, pose.weapon);
     this.exports.gb_set_movement_state(handle, pose.groundedPlatform, pose.dropPlatform,
       pose.dropTimer, pose.coyoteTimer, pose.jumpTimer);
   }

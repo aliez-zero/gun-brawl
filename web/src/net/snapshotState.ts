@@ -57,7 +57,11 @@ export function applyActorSnapshot(
   actor.moveVelocity = wire.vx / 8;
   actor.verticalVelocity = wire.vy / 8;
   actor.impulse = velocity(wire.impulseX, wire.impulseY);
-  actor.weapon = { definition: weapon, ammoRemaining: wire.ammo === 255 ? null : wire.ammo, reserveRemaining: wire.reserve };
+  actor.weapon = {
+    definition: weapon,
+    ammoRemaining: wire.ammo === 65535 ? null : wire.ammo,
+    reserveRemaining: wire.reserve === 65535 ? 0 : wire.reserve,
+  };
   actor.fireCooldown = wire.fireCd / 100;
   actor.reloadRemaining = wire.reloadMs / 1000;
   actor.protectionRemaining = wire.protection / 10;

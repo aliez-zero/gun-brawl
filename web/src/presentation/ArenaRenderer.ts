@@ -5,6 +5,7 @@ import { TRAINING_ARENA } from '../content/maps';
 import { getWeapon, weaponBurstImpulse } from '../content/weapons';
 import type { BattleEvent, CharacterAppearance, HumanSlot, MapDefinition, MatchState, Vec2, WeaponId } from '../game/core/types';
 import { colorCss } from './CharacterArt';
+import { trailStyle } from './ProjectileStyle';
 import { paintWorld } from './WorldArt';
 import { humanoidArtKey } from './characters/HumanoidArt';
 import { HumanoidMotion, mountedWeaponMuzzle, previewHumanoidPose } from './characters/HumanoidRig';
@@ -13,37 +14,6 @@ import { HumanoidView } from './characters/HumanoidView';
 
 interface Effect extends Vec2 { life: number; kind: 'hit' | 'shot' | 'respawn'; weaponId?: WeaponId; actorId?: string; facing?: -1 | 1; placed?: boolean }
 interface CharacterView { rig?: HumanoidView; label: Phaser.GameObjects.Text }
-
-interface TrailStyle { width: number; length: number; color: number; glow: number; glowWidth: number; glowAlpha: number }
-
-const TRAIL_STYLES: Record<string, TrailStyle> = {
-  pistol: { width: 1.5, length: 7, color: 0xfff1c4, glow: 0xffcf78, glowWidth: 4, glowAlpha: 0.13 },
-  smg: { width: 1.8, length: 9, color: 0xffe39a, glow: 0xffc45c, glowWidth: 5, glowAlpha: 0.15 },
-  rifle: { width: 2.4, length: 15, color: 0xffc766, glow: 0xff9a3d, glowWidth: 7, glowAlpha: 0.18 },
-  shotgun: { width: 1.7, length: 8, color: 0xffb56d, glow: 0xff7d3d, glowWidth: 5, glowAlpha: 0.16 },
-  sniper: { width: 3.2, length: 28, color: 0xd8f6ff, glow: 0x8fd9ff, glowWidth: 9, glowAlpha: 0.2 },
-  rocket: { width: 2.4, length: 18, color: 0xffd28a, glow: 0xff6a2d, glowWidth: 10, glowAlpha: 0.2 },
-  gatling: { width: 2.6, length: 18, color: 0xffe48f, glow: 0xff9d2e, glowWidth: 8, glowAlpha: 0.22 },
-  cannon: { width: 5.4, length: 48, color: 0xfff6f4, glow: 0xff4666, glowWidth: 15, glowAlpha: 0.3 },
-};
-
-function trailStyle(id: WeaponId, speed: number): TrailStyle {
-  const weapon = getWeapon(id);
-  const family = weapon.family ?? id;
-  const base = TRAIL_STYLES[family] ?? TRAIL_STYLES.rifle!;
-  // Bigger single-shot guns get a slightly heavier tracer; shotgun pellets stay small.
-  const boost = family === 'shotgun'
-    ? 1
-    : Math.max(0.8, Math.min(1.6, Math.sqrt(weaponBurstImpulse(weapon) / 500)));
-  // Faster rounds read as longer, tighter streaks; a 720 px/s rocket stays stubby.
-  const pace = Math.max(0.65, Math.min(1.55, speed / 1800));
-  return {
-    ...base,
-    width: base.width * boost * (0.9 + pace * 0.15),
-    length: base.length * boost * (0.6 + pace * 0.6),
-    glowWidth: base.glowWidth * boost * (0.85 + pace * 0.2),
-  };
-}
 
 export class ArenaRenderer {
   private readonly background: Phaser.GameObjects.Image;
@@ -111,6 +81,10 @@ export class ArenaRenderer {
         this.effects.push({ ...event.position, life: 0.2, kind: event.type, ...(event.type === 'shot' ? { weaponId: event.weaponId, actorId: event.actorId } : {}) });
       }
       if (event.type === 'hit') this.hitAt.set(event.actorId, this.clock);
+      if (event.type === 'shot' && !this.reducedMotion) {
+        if (event.weaponId === 'cannon') this.scene.cameras.main.shake(95, 0.0024);
+        else if (event.weaponId === 'hellfire') this.scene.cameras.main.shake(70, 0.0016);
+      }
       if (event.type === 'respawn') { this.wasAirborne.delete(event.actorId); this.landedAt.delete(event.actorId); this.hitAt.delete(event.actorId); this.humanoidMotions.delete(event.actorId); }
       if (event.type === 'ringout' && !this.reducedMotion) this.scene.cameras.main.shake(110, 0.002);
     }
@@ -168,6 +142,22 @@ export class ArenaRenderer {
         g.lineStyle(2, actor.config.color, 0.65);
         g.strokeEllipse(x, y - 40, 65, 98);
       }
+      if (actor.weapon.definition.tier === 'ultimate') {
+        const pulse = 0.5 + 0.5 * Math.sin(this.clock * 8 + index);
+        const aura = actor.weapon.definition.id === 'cannon'
+          ? 0xff4066
+          : actor.weapon.definition.id === 'hellfire'
+            ? 0xff3b1f
+            : 0xffa834;
+        g.lineStyle(2.2, aura, 0.28 + 0.32 * pulse);
+        g.strokeEllipse(x, y - 34, 58 + pulse * 6, 86 + pulse * 6);
+        g.fillStyle(aura, 0.06 + 0.05 * pulse);
+        g.fillEllipse(x, y - 4, 48 + pulse * 8, 12);
+        // Rotating spark orbiting the ultimate wielder.
+        const orbit = this.clock * 5.2 + index * 2;
+        g.fillStyle(0xfff0c2, 0.85);
+        g.fillCircle(x + Math.cos(orbit) * 28, y - 36 + Math.sin(orbit) * 34, 2.2);
+      }
     }
     for (const projectile of state.projectiles) {
       const x = frozen ? projectile.position.x : Phaser.Math.Linear(projectile.previous.x, projectile.position.x, alpha);
@@ -197,44 +187,64 @@ export class ArenaRenderer {
         }
       }
       const back = Math.min(style.length, visualTravel);
-      if (family === 'rocket') {
-        // Sculpted warhead silhouette with stabilizing tail fins and layered exhaust plume.
+      if (family === 'rocket' || family === 'hellfire') {
+        const isHellfire = family === 'hellfire';
         const px = -dy;
         const py = dx;
-        g.lineStyle(style.glowWidth * 1.15, 0xff5a22, style.glowAlpha * 1.15);
-        g.lineBetween(x - dx * Math.min(28, back), y - dy * Math.min(28, back), x - dx * 4, y - dy * 4);
-        g.lineStyle(style.width * 1.15, 0xffc65c, 0.95);
-        g.lineBetween(x - dx * Math.min(18, back), y - dy * Math.min(18, back), x - dx * 3, y - dy * 3);
+        const scale = isHellfire ? 1.28 : Math.max(0.95, Math.min(1.25, (getWeapon(projectile.weaponId).explosion?.centerImpulse ?? 1850) / 1900));
+        const plume = Math.min(isHellfire ? 42 : 30, back);
+        g.lineStyle(style.glowWidth * (isHellfire ? 1.35 : 1.15), isHellfire ? 0xff2214 : 0xff5a22, style.glowAlpha * 1.25);
+        g.lineBetween(x - dx * plume, y - dy * plume, x - dx * 4, y - dy * 4);
+        g.lineStyle(style.width * 1.15, isHellfire ? 0xff9a38 : 0xffc65c, 0.96);
+        g.lineBetween(x - dx * Math.min(isHellfire ? 26 : 18, back), y - dy * Math.min(isHellfire ? 26 : 18, back), x - dx * 3, y - dy * 3);
         // Tail stabilizer fins
-        g.lineStyle(2, 0x3b484f, 1);
-        g.lineBetween(x - dx * 6 + px * 4.5, y - dy * 6 + py * 4.5, x - dx * 2, y - dy * 2);
-        g.lineBetween(x - dx * 6 - px * 4.5, y - dy * 6 - py * 4.5, x - dx * 2, y - dy * 2);
+        g.lineStyle(2.1, isHellfire ? 0x2a141a : 0x3b484f, 1);
+        g.lineBetween(x - dx * 6 * scale + px * 4.8 * scale, y - dy * 6 * scale + py * 4.8 * scale, x - dx * 2, y - dy * 2);
+        g.lineBetween(x - dx * 6 * scale - px * 4.8 * scale, y - dy * 6 * scale - py * 4.8 * scale, x - dx * 2, y - dy * 2);
         // Warhead body + pointed nose cone
-        g.fillStyle(0x4c5d42, 1);
+        g.fillStyle(isHellfire ? 0x42141a : 0x4c5d42, 1);
         g.fillTriangle(
-          x + dx * 10, y + dy * 10,
-          x - dx * 3 + px * 3.8, y - dy * 3 + py * 3.8,
-          x - dx * 3 - px * 3.8, y - dy * 3 - py * 3.8,
+          x + dx * 10 * scale, y + dy * 10 * scale,
+          x - dx * 3 * scale + px * 3.8 * scale, y - dy * 3 * scale + py * 3.8 * scale,
+          x - dx * 3 * scale - px * 3.8 * scale, y - dy * 3 * scale - py * 3.8 * scale,
         );
-        g.lineStyle(1.4, 0xf2c94c, 1);
-        g.lineBetween(x + dx * 2 + px * 2.4, y + dy * 2 + py * 2.4, x + dx * 2 - px * 2.4, y + dy * 2 - py * 2.4);
-        g.fillStyle(0xfff1c4, 1).fillCircle(x + dx * 8.5, y + dy * 8.5, 1.5);
+        g.lineStyle(1.6, isHellfire ? 0xff3b1f : 0xf2c94c, 1);
+        g.lineBetween(x + dx * 2 * scale + px * 2.5 * scale, y + dy * 2 * scale + py * 2.5 * scale, x + dx * 2 * scale - px * 2.5 * scale, y + dy * 2 * scale - py * 2.5 * scale);
+        g.fillStyle(isHellfire ? 0xffd27d : 0xfff1c4, 1).fillCircle(x + dx * 8.5 * scale, y + dy * 8.5 * scale, 1.8 * scale);
+        if (isHellfire) {
+          // Homing seeker energy ring & swirling ember trail around the hellfire missile.
+          const spin = this.clock * 16 + projectile.id;
+          g.lineStyle(1.6, 0xff4b2b, 0.78);
+          g.strokeCircle(x, y, 9 + Math.sin(spin) * 2);
+          g.fillStyle(0xffc966, 0.9);
+          g.fillCircle(x - dx * 14 + px * Math.sin(spin) * 5, y - dy * 14 + py * Math.sin(spin) * 5, 2.2);
+          g.fillStyle(0xff3824, 0.85);
+          g.fillCircle(x - dx * 22 - px * Math.cos(spin) * 6, y - dy * 22 - py * Math.cos(spin) * 6, 1.9);
+        }
         continue;
       }
       g.lineStyle(style.glowWidth, style.glow, style.glowAlpha);
       g.lineBetween(x - dx * back, y - dy * back, x + dx * 3, y + dy * 3);
       g.lineStyle(style.width, style.color, 1);
       g.lineBetween(x - dx * back * 0.72, y - dy * back * 0.72, x + dx * 4, y + dy * 4);
+      // Bullet nose head scales with round thickness so heavier rounds visibly look larger.
+      if (style.width >= 2.2) {
+        g.fillStyle(style.color, 0.96).fillCircle(x + dx * 3, y + dy * 3, Math.min(5.5, style.width * 0.58));
+      }
+      if (family === 'gatling') {
+        const spark = Math.sin(this.clock * 32 + projectile.id) * 3.5;
+        g.fillStyle(0xffc857, 0.85).fillCircle(x - dx * Math.min(10, back) - dy * spark, y - dy * Math.min(10, back) + dx * spark, 1.6);
+      }
       if (family === 'cannon') {
         // High-energy railgun sonic shock rings trailing the hypervelocity slug.
         const px = -dy;
         const py = dx;
-        for (const offset of [10, 24]) {
+        for (const offset of [10, 26, 44]) {
           if (back < offset) continue;
           const rx = x - dx * offset;
           const ry = y - dy * offset;
-          const half = offset === 10 ? 7.5 : 10.5;
-          g.lineStyle(1.6, 0xff6b84, offset === 10 ? 0.8 : 0.45);
+          const half = offset === 10 ? 9 : offset === 26 ? 13 : 16;
+          g.lineStyle(2.0, 0xff5a7c, offset === 10 ? 0.9 : offset === 26 ? 0.6 : 0.35);
           g.lineBetween(rx + px * half, ry + py * half, rx - px * half, ry - py * half);
         }
       }
@@ -267,7 +277,13 @@ export class ArenaRenderer {
       ? 1.2
       : Math.max(0.85, Math.min(1.8, Math.sqrt(weaponBurstImpulse(weapon) / 500)));
     radius *= flashBoost;
-    const color = effect.weaponId === 'cannon' ? 0xff7d8f : family === 'rocket' ? 0xffc45c : 0xffe7a3;
+    const color = effect.weaponId === 'cannon'
+      ? 0xff5a7c
+      : effect.weaponId === 'hellfire'
+        ? 0xff3b1f
+        : family === 'rocket'
+          ? 0xffc45c
+          : 0xffe7a3;
     const dir = effect.facing ?? 1;
     g.lineStyle(2, color, opacity);
     if (family === 'shotgun') {
@@ -286,12 +302,15 @@ export class ArenaRenderer {
       g.lineBetween(effect.x - dir * radius * 1.8, effect.y + radius * 0.7, effect.x - dir * radius * 0.2, effect.y);
       return;
     }
-    if (family === 'gatling' || family === 'cannon') {
-      g.lineStyle(3, color, opacity);
-      g.strokeCircle(effect.x, effect.y, radius * 1.1);
-      for (let i = 0; i < 6; i++) {
-        const angle = i * Math.PI / 3;
-        g.lineBetween(effect.x, effect.y, effect.x + Math.cos(angle) * radius * 1.8, effect.y + Math.sin(angle) * radius * 1.8);
+    if (family === 'gatling' || family === 'cannon' || family === 'hellfire') {
+      g.lineStyle(3.2, color, opacity);
+      g.strokeCircle(effect.x, effect.y, radius * 1.2);
+      g.lineStyle(1.8, 0xfff3d1, opacity * 0.85);
+      g.strokeCircle(effect.x, effect.y, radius * 0.65);
+      const rays = family === 'cannon' ? 8 : 6;
+      for (let i = 0; i < rays; i++) {
+        const angle = i * (Math.PI * 2 / rays);
+        g.lineBetween(effect.x, effect.y, effect.x + Math.cos(angle) * radius * 2.0, effect.y + Math.sin(angle) * radius * 2.0);
       }
       return;
     }

@@ -138,7 +138,7 @@ export function solveHumanoidWeapon(input: WeaponPoseInput) {
   } = input;
   const attachment = humanoidSupportGrip(weaponId);
   const family = getWeapon(weaponId).family ?? weaponId;
-  const heavy = family === 'cannon' || family === 'gatling' || family === 'rocket';
+  const heavy = family === 'cannon' || family === 'gatling' || family === 'rocket' || family === 'hellfire';
   const carry = heavy ? CARRY.heavy : family === 'smg' ? CARRY.smg : attachment ? CARRY.twoHanded : CARRY.pistol;
   const step = cycle * Math.PI * 2;
   const running = run * (1 - airWeight);

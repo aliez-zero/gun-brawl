@@ -27,8 +27,8 @@ const MODEL_SCALE: Partial<Record<WeaponId, number>> = {
   rifle: 0.5, m416: 0.5, akm: 0.51, 'scar-l': 0.52,
   shotgun: 0.5, s686: 0.48, s1897: 0.51, s12k: 0.47,
   sniper: 0.56, kar98k: 0.56, m24: 0.57, awm: 0.57,
-  rocket: 0.54, rpg7: 0.54, at4: 0.55,
-  gatling: 0.6, cannon: 0.62,
+  rocket: 0.54, m72: 0.48, rpg7: 0.54, at4: 0.55,
+  gatling: 0.6, cannon: 0.62, hellfire: 0.58,
 };
 
 export function weaponDisplayScale(id: WeaponId): number {
@@ -90,10 +90,12 @@ const META: Record<WeaponId, GunMeta> = {
   m24: { tip: 148, bore: 31, muzzleY: 27.4, accent: '#b48ce0' },
   awm: { tip: 150, bore: 31, muzzleY: 27.2, accent: '#b48ce0' },
   rocket: { tip: 148, bore: 30, accent: '#f2c94c' },
+  m72: { tip: 138, bore: 30, accent: '#9bc96b' },
   rpg7: { tip: 148, bore: 30, accent: '#f2c94c' },
   at4: { tip: 150, bore: 30, accent: '#f2c94c' },
   gatling: { tip: 144, bore: 31, accent: '#ff9d2e' },
   cannon: { tip: 152, bore: 31, accent: '#ff4f6d' },
+  hellfire: { tip: 150, bore: 30, accent: '#ff3b1f' },
 };
 
 function tint(hex: string, amount: number): string {
@@ -1296,6 +1298,49 @@ function drawAwm(ctx: Ctx, accent: string): void {
 
 /* ============================ ROCKETS ============================ */
 
+function drawM72(ctx: Ctx, accent: string): void {
+  const { tip, bore } = META.m72;
+  // Compact telescoping M72 LAW light anti-armor tube (rear inner tube + wider front outer tube)
+  // Rear flared endcap
+  poly(ctx, [
+    12, bore - 9.5,
+    22, bore - 7.2,
+    22, bore + 7.2,
+    12, bore + 9.5,
+  ], RUBBER, 1.4);
+  // Inner rear telescoping fiberglass sleeve
+  barrelTube(ctx, 21, bore - 6.2, 40, 12.4, '#516143', 1.5);
+  // Telescoping collar joint
+  slab(ctx, 56, bore - 8.2, 7.5, 16.4, STEEL_DARK, 1.2, 1.3);
+  // Under-tube compact sling stop & grip trigger bar
+  slab(ctx, 42, bore + 6.2, 15, 7, POLY_DARK, 1.5, 1.2);
+  slab(ctx, 82, bore + 7.6, 13, 6.2, RUBBER, 1.5, 1.2);
+
+  // Wider olive outer launch tube
+  barrelTube(ctx, 62, bore - 7.8, tip - 72, 15.6, '#6f8255', 2);
+  // Stenciled light-green band & tactical range markings
+  slab(ctx, 102, bore - 7.8, 6.5, 15.6, accent, 0.8, 1.0);
+  line(ctx, 70, bore - 2.6, 96, bore - 2.6, 'rgba(232,244,206,0.65)', 1.3);
+  line(ctx, 70, bore + 2.2, 90, bore + 2.2, 'rgba(255,255,255,0.4)', 1.0);
+
+  // Top rubberized squeeze-bar firing button + pop-up ladder sight
+  slab(ctx, 68, bore - 11.4, 18, 4.0, RUBBER, 1.2, 1.1);
+  slab(ctx, 46, bore - 12.6, 3.2, 6.6, STEEL_DARK, 0.7, 1.0);
+  slab(ctx, 114, bore - 14.2, 3.4, 6.8, STEEL_DARK, 0.7, 1.0);
+  circle(ctx, 115.7, bore - 12.2, 1.1, accent, 0);
+
+  // Front thin rubber bumper ring
+  poly(ctx, [
+    tip - 11, bore - 8.4,
+    tip - 1, bore - 10.0,
+    tip, bore - 8.8,
+    tip, bore + 8.8,
+    tip - 1, bore + 10.0,
+    tip - 11, bore + 8.4,
+  ], RUBBER, 1.4);
+  line(ctx, tip - 8, bore - 7.8, tip - 8, bore + 7.8, accent, 1.8);
+}
+
 function drawRpg7(ctx: Ctx, accent: string): void {
   const { tip, bore } = META.rpg7;
   // Venturi flared exhaust cone at rear
@@ -1549,6 +1594,58 @@ function drawCannon(ctx: Ctx, accent: string): void {
   drawOptic(ctx, 'railgun', 32, bore - 14.2, accent);
 }
 
+function drawHellfire(ctx: Ctx, accent: string): void {
+  const { tip, bore } = META.hellfire;
+
+  // Rear heavy blast diffuser cone with glowing volcanic vent rings
+  poly(ctx, [
+    2, bore - 15,
+    18, bore - 11,
+    18, bore + 11,
+    2, bore + 15,
+  ], '#1e191c', 1.6);
+  line(ctx, 9, bore - 12.5, 9, bore + 12.5, accent, 2.4);
+
+  // Under-barrel grips & armored trigger guard
+  drawErgonomicGrip(ctx, 38, bore + 11, 13, 19, -2.5, RUBBER);
+  slab(ctx, 84, bore + 11, 18, 8.5, '#2b2226', 2, 1.3);
+
+  // Triple-tube obsidian & crimson launcher body
+  slab(ctx, 18, bore - 13.5, tip - 30, 27, '#2a2228', 3, 1.6);
+  barrelTube(ctx, 24, bore - 11.2, tip - 36, 7.2, '#3d2e35', 1.6, 1.2);
+  barrelTube(ctx, 24, bore - 3.6, tip - 36, 7.2, '#4a353d', 1.6, 1.2);
+  barrelTube(ctx, 24, bore + 4.0, tip - 36, 7.2, '#3d2e35', 1.6, 1.2);
+
+  // Glowing hellfire magma veins & reinforcement ribs
+  for (const rx of [42, 76, 108]) {
+    slab(ctx, rx, bore - 14.5, 6, 29, '#191418', 1.2, 1.3);
+    line(ctx, rx + 3, bore - 11.5, rx + 3, bore + 11.5, accent, 2.0);
+  }
+  accentBar(ctx, 50, bore - 1, 54, '#ff7338', true);
+
+  // Top target-acquisition seeker pod with glowing tracking lens
+  slab(ctx, 52, bore - 22, 34, 9, '#221b20', 2, 1.4);
+  circle(ctx, 79, bore - 17.5, 3.2, '#ff4d2e', 1.1);
+  circle(ctx, 79, bore - 17.5, 1.3, '#fff0c2', 0);
+  line(ctx, 56, bore - 17.5, 72, bore - 17.5, accent, 1.6);
+
+  // Front armored muzzle shroud + protruding crimson seeker warhead tip
+  poly(ctx, [
+    tip - 15, bore - 14.2,
+    tip - 4, bore - 16,
+    tip - 2, bore - 12,
+    tip - 2, bore + 12,
+    tip - 4, bore + 16,
+    tip - 15, bore + 14.2,
+  ], '#1b1519', 1.6);
+  poly(ctx, [
+    tip - 6, bore - 5.2,
+    tip + 1, bore,
+    tip - 6, bore + 5.2,
+  ], accent, 1.2);
+  circle(ctx, tip - 1.5, bore, 1.4, '#ffe7a3', 0);
+}
+
 /* ============================ DISPATCH ============================ */
 
 function renderWeapon(ctx: Ctx, id: WeaponId): void {
@@ -1599,6 +1696,9 @@ function renderWeapon(ctx: Ctx, id: WeaponId): void {
     case 'awm':
       drawAwm(ctx, accent);
       return;
+    case 'm72':
+      drawM72(ctx, accent);
+      return;
     case 'rocket':
     case 'rpg7':
       drawRpg7(ctx, accent);
@@ -1611,6 +1711,9 @@ function renderWeapon(ctx: Ctx, id: WeaponId): void {
       return;
     case 'cannon':
       drawCannon(ctx, accent);
+      return;
+    case 'hellfire':
+      drawHellfire(ctx, accent);
       return;
     default:
       drawPistol(ctx, 'pistol');
@@ -1669,6 +1772,7 @@ const ICON_BOUNDS: Partial<Record<WeaponId, { x: number; y: number; width: numbe
   rocket: { x: 0, y: 10, width: 156, height: 60 },
   gatling: { x: 0, y: 4, width: 154, height: 70 },
   cannon: { x: 0, y: 2, width: 158, height: 74 },
+  hellfire: { x: 0, y: 2, width: 158, height: 74 },
 };
 
 export function createWeaponArtCanvas(id: WeaponId): HTMLCanvasElement {

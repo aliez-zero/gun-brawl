@@ -7,10 +7,15 @@ use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT};
 use crate::math::{approach, pow};
 use crate::types::{ActorInput, ActorState, ActorStatus, MapDef, PlatformKind};
 
-pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f64) {
+pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f64, mobility: f64) {
     if actor.status != ActorStatus::Alive {
         return;
     }
+    let scale = if mobility.is_finite() {
+        mobility.clamp(0.25, 1.0)
+    } else {
+        1.0
+    };
     actor.previous = actor.position;
     actor.jump_buffer = if input.jump_pressed {
         MOVEMENT.input_buffer
@@ -50,9 +55,9 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     {
         let ground_jump = actor.grounded_on.is_some() || actor.coyote_remaining > 0.0;
         actor.vertical_velocity = -(if ground_jump {
-            MOVEMENT.jump
+            MOVEMENT.jump * scale
         } else {
-            MOVEMENT.air_jump
+            MOVEMENT.air_jump * scale
         });
         actor.impulse.y = 0.0;
         actor.jumps_remaining = if ground_jump {
@@ -70,17 +75,25 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     }
     actor.move_velocity = approach(
         actor.move_velocity,
-        input.move_x as f64 * MOVEMENT.speed,
+        input.move_x as f64 * MOVEMENT.speed * scale,
         (if input.move_x != 0 {
-            MOVEMENT.acceleration
+            MOVEMENT.acceleration * scale
         } else {
-            MOVEMENT.braking
+            MOVEMENT.braking * scale
         }) * dt,
     );
     let decay = pow(0.5, dt / MOVEMENT.impulse_half_life);
     actor.impulse.x *= decay;
     actor.impulse.y *= decay;
-    actor.vertical_velocity += MOVEMENT.gravity * dt;
+    // Ascent uses `gravity * scale^2` so apex height `v0^2 / (2g)` stays invariant even as
+    // jump take-off slows down; descent uses `gravity / scale` so heavier guns fall faster
+    // instead of feeling floaty.
+    let gravity = if actor.vertical_velocity < 0.0 {
+        MOVEMENT.gravity * scale * scale
+    } else {
+        MOVEMENT.gravity / scale
+    };
+    actor.vertical_velocity += gravity * dt;
 
     let old = actor.position;
     actor.position.x += (actor.move_velocity + actor.impulse.x) * dt;

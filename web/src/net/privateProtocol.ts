@@ -8,7 +8,7 @@ export interface PrivateMatch {
   duration: number;
   dropMode: number;
   seed: number;
-  actors: { name: string; kind: number; difficulty: number }[];
+  actors: { name: string; kind: number; difficulty: number; sidearm: string }[];
   trainingCompleted: number;
   campaignLevel?: string;
 }
@@ -31,6 +31,7 @@ export function writePrivateMatch(writer: Writer, match: PrivateMatch): void {
     writer.str(actor.name);
     writer.u8(actor.kind);
     writer.u8(actor.difficulty);
+    writer.str(actor.sidearm);
   }
   writer.u8(match.trainingCompleted);
   writer.bool(match.campaignLevel !== undefined);

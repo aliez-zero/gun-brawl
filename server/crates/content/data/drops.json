@@ -1,142 +1,138 @@
 {
   "default": [
     {
-      "weaponId": "p1911",
-      "weight": 8
-    },
-    {
-      "weaponId": "deagle",
-      "weight": 4
+      "weaponId": "uzi",
+      "weight": 18
     },
     {
       "weaponId": "ump45",
-      "weight": 22
-    },
-    {
-      "weaponId": "vector",
       "weight": 14
     },
     {
-      "weaponId": "uzi",
-      "weight": 12
+      "weaponId": "vector",
+      "weight": 9
     },
     {
       "weaponId": "m416",
-      "weight": 26
-    },
-    {
-      "weaponId": "akm",
       "weight": 18
     },
     {
       "weaponId": "scar-l",
+      "weight": 14
+    },
+    {
+      "weaponId": "akm",
+      "weight": 9
+    },
+    {
+      "weaponId": "s12k",
       "weight": 16
     },
     {
       "weaponId": "s686",
-      "weight": 14
+      "weight": 12
     },
     {
       "weaponId": "s1897",
-      "weight": 10
-    },
-    {
-      "weaponId": "s12k",
       "weight": 8
     },
     {
       "weaponId": "kar98k",
-      "weight": 10
+      "weight": 14
     },
     {
       "weaponId": "m24",
-      "weight": 7
+      "weight": 10
     },
     {
       "weaponId": "awm",
-      "weight": 4
+      "weight": 6
+    },
+    {
+      "weaponId": "m72",
+      "weight": 12
     },
     {
       "weaponId": "rpg7",
-      "weight": 7
+      "weight": 8
     },
     {
       "weaponId": "at4",
-      "weight": 4
-    },
-    {
-      "weaponId": "gatling",
       "weight": 5
     },
     {
+      "weaponId": "gatling",
+      "weight": 3
+    },
+    {
       "weaponId": "cannon",
+      "weight": 2
+    },
+    {
+      "weaponId": "hellfire",
       "weight": 2
     }
   ],
   "standard": [
     {
-      "weaponId": "p1911",
-      "weight": 8
-    },
-    {
-      "weaponId": "deagle",
-      "weight": 4
+      "weaponId": "uzi",
+      "weight": 18
     },
     {
       "weaponId": "ump45",
-      "weight": 22
-    },
-    {
-      "weaponId": "vector",
       "weight": 14
     },
     {
-      "weaponId": "uzi",
-      "weight": 12
+      "weaponId": "vector",
+      "weight": 9
     },
     {
       "weaponId": "m416",
-      "weight": 26
-    },
-    {
-      "weaponId": "akm",
       "weight": 18
     },
     {
       "weaponId": "scar-l",
+      "weight": 14
+    },
+    {
+      "weaponId": "akm",
+      "weight": 9
+    },
+    {
+      "weaponId": "s12k",
       "weight": 16
     },
     {
       "weaponId": "s686",
-      "weight": 14
+      "weight": 12
     },
     {
       "weaponId": "s1897",
-      "weight": 10
-    },
-    {
-      "weaponId": "s12k",
       "weight": 8
     },
     {
       "weaponId": "kar98k",
-      "weight": 10
+      "weight": 14
     },
     {
       "weaponId": "m24",
-      "weight": 7
+      "weight": 10
     },
     {
       "weaponId": "awm",
-      "weight": 4
+      "weight": 6
+    },
+    {
+      "weaponId": "m72",
+      "weight": 12
     },
     {
       "weaponId": "rpg7",
-      "weight": 7
+      "weight": 8
     },
     {
       "weaponId": "at4",
-      "weight": 4
+      "weight": 5
     }
   ]
 }

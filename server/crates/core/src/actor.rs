@@ -43,6 +43,7 @@ pub fn create_actor(
         protection_remaining: PROTECTION_TIME,
         fire_cooldown: 0.0,
         reload_remaining: 0.0,
+        spin_up_elapsed: 0.0,
         weapon: create_weapon_instance(starting, starting_definition),
         bombs_remaining: BOMB.per_life,
         bomb_cooldown: 0.0,
@@ -84,7 +85,10 @@ pub fn respawn_actor(state: &mut MatchState, index: usize) {
         .collect();
     let spawn = best_spawn(&state.config.map.spawns, &others);
     let center_x = state.config.map.width / 2.0;
-    let starting = state.config.starting_weapon;
+    let starting = state.actors[index]
+        .config
+        .sidearm
+        .unwrap_or(state.config.starting_weapon);
     let definition = state.config.weapons[starting as usize].clone();
     let config = state.actors[index].config.clone();
     let stocks = state.actors[index].stocks;

@@ -35,13 +35,18 @@ impl Solo {
             name: "local".into(),
             color: 0xffffff,
             control: Control::Human(1),
+            sidearm: Some(pistol),
         };
         let actor = create_actor(config, spawn, 3, map.width / 2.0, pistol, definition);
         Self { map, actor }
     }
 
     fn step(&mut self, input: ActorInput) {
-        move_actor(&mut self.actor, input, &self.map, FIXED_STEP);
+        let mobility = content()
+            .weapons
+            .get(self.actor.weapon.weapon as usize)
+            .map_or(1.0, WeaponDef::mobility_scale);
+        move_actor(&mut self.actor, input, &self.map, FIXED_STEP, mobility);
     }
 }
 
@@ -184,6 +189,17 @@ pub extern "C" fn gb_set_impulse(solo: *mut Solo, x: f64, y: f64) {
     }
     let actor = unsafe { &mut (*solo).actor };
     actor.impulse = Vec2::new(x, y);
+}
+
+/// Sync the held weapon index so weight-based movement matches the server.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn gb_set_weapon(solo: *mut Solo, weapon: u8) {
+    if solo.is_null() {
+        return;
+    }
+    let actor = unsafe { &mut (*solo).actor };
+    actor.weapon.weapon = weapon;
 }
 
 /// Restore platform and timer state before replaying buffered inputs.

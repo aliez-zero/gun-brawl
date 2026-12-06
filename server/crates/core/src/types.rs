@@ -90,6 +90,8 @@ pub struct ActorConfig {
     pub name: String,
     pub color: u32,
     pub control: Control,
+    /// Optional carried pistol; defaults to `MatchConfig::pistol` when `None`.
+    pub sidearm: Option<WeaponId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,6 +179,16 @@ pub enum WeaponTier {
     Ultimate,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WeaponGrade {
+    #[serde(rename = "low")]
+    Low,
+    #[serde(rename = "mid")]
+    Mid,
+    #[serde(rename = "high")]
+    High,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct ExplosionProfile {
     pub radius: f64,
@@ -184,6 +196,16 @@ pub struct ExplosionProfile {
     pub center_impulse: f64,
     #[serde(rename = "edgeImpulse")]
     pub edge_impulse: f64,
+    #[serde(default, rename = "proximityRadius")]
+    pub proximity_radius: Option<f64>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct HomingProfile {
+    #[serde(rename = "turnRate")]
+    pub turn_rate: f64,
+    #[serde(rename = "acquireRadius")]
+    pub acquire_radius: f64,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Default)]
@@ -203,6 +225,8 @@ pub struct WeaponDef {
     #[serde(default)]
     pub muzzle: Muzzle,
     pub tier: WeaponTier,
+    #[serde(default)]
+    pub grade: Option<WeaponGrade>,
     pub interval: f64,
     #[serde(rename = "projectileSpeed")]
     pub projectile_speed: f64,
@@ -211,13 +235,17 @@ pub struct WeaponDef {
     pub recoil: f64,
     #[serde(default, rename = "recoilY")]
     pub recoil_y: Option<f64>,
-    /// `None` means an infinite magazine (the baseline pistol).
+    /// `None` means an unmagazined infinite weapon.
     #[serde(default, rename = "maxAmmo")]
     pub max_ammo: Option<u16>,
     #[serde(default, rename = "reserveAmmo")]
     pub reserve_ammo: Option<u16>,
+    #[serde(default, rename = "infiniteReserve")]
+    pub infinite_reserve: bool,
     #[serde(default, rename = "reloadTime")]
     pub reload_time: Option<f64>,
+    #[serde(default)]
+    pub mobility: Option<f64>,
     pub pellets: u8,
     #[serde(rename = "spreadRadians")]
     pub spread_radians: f64,
@@ -225,6 +253,25 @@ pub struct WeaponDef {
     pub explosion: Option<ExplosionProfile>,
     #[serde(default, rename = "impulseCap")]
     pub impulse_cap: Option<f64>,
+    #[serde(default, rename = "rangeFalloffMin")]
+    pub range_falloff_min: Option<f64>,
+    #[serde(default, rename = "spinUpTime")]
+    pub spin_up_time: Option<f64>,
+    #[serde(default, rename = "spinUpInterval")]
+    pub spin_up_interval: Option<f64>,
+    #[serde(default)]
+    pub homing: Option<HomingProfile>,
+}
+
+impl WeaponDef {
+    pub fn mobility_scale(&self) -> f64 {
+        let value = self.mobility.unwrap_or(1.0);
+        if value.is_finite() {
+            value.clamp(0.25, 1.0)
+        } else {
+            1.0
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -297,6 +344,7 @@ pub struct ActorState {
     pub protection_remaining: f64,
     pub fire_cooldown: f64,
     pub reload_remaining: f64,
+    pub spin_up_elapsed: f64,
     pub weapon: WeaponInstance,
     pub bombs_remaining: u8,
     pub bomb_cooldown: f64,
@@ -324,8 +372,11 @@ pub struct Projectile {
     pub velocity: Vec2,
     pub impulse: Vec2,
     pub distance_remaining: f64,
+    pub max_range: f64,
+    pub range_falloff_min: Option<f64>,
     pub explosion: Option<ExplosionProfile>,
     pub impulse_cap: Option<f64>,
+    pub homing: Option<HomingProfile>,
 }
 
 #[derive(Debug, Clone)]

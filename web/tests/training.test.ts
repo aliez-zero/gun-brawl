@@ -5,6 +5,8 @@ import { BattleSimulation } from './reference/core/BattleSimulation';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import { TrainingSystem } from './reference/systems/TrainingSystem';
+import { TRAINING_CATEGORIES, resolveTrainingCategory } from '../src/ui/training/TrainingDock';
+import { TrainingTelemetry } from '../src/ui/training/TrainingTelemetry';
 
 function training(): BattleSimulation {
   const simulation = new BattleSimulation({ ...createMatchConfig('training', 42), countdown: 0 });
@@ -33,7 +35,7 @@ describe('T08 training hotbar', () => {
     expect(player!.weapon.definition.id).toBe('shotgun');
     expect(dummy!.weapon.definition.id).toBe('pistol');
     expect(simulation.selectTrainingWeapon(0)).toBe(false);
-    expect(simulation.selectTrainingWeapon(9)).toBe(false);
+    expect(simulation.selectTrainingWeapon(10)).toBe(false);
   });
 
   it('is a no-op outside training mode', () => {
@@ -102,5 +104,66 @@ describe('T08 training hotbar', () => {
     expect(simulation.state.training?.dummyMoving).toBe(false);
     expect(simulation.state.training?.completedTasks).toContain('move');
     expect(simulation.resetTraining()).toBe(true);
+  });
+
+  it('refills ammo/bombs and clears fire cooldown on weapon switch and training reset', () => {
+    const simulation = training();
+    const player = simulation.state.actors[0]!;
+    expect(simulation.selectTrainingWeapon('awm')).toBe(true);
+    player.weapon.ammoRemaining = 1;
+    player.weapon.reserveRemaining = 0;
+    player.fireCooldown = 1.2;
+    player.bombsRemaining = 0;
+
+    // 切换任意型号立即满弹、满炸弹、清冷却
+    expect(simulation.selectTrainingWeapon('m72')).toBe(true);
+    expect(player.weapon.definition.id).toBe('m72');
+    expect(player.weapon.ammoRemaining).toBe(1);
+    expect(player.weapon.reserveRemaining).toBe(7);
+    expect(player.fireCooldown).toBe(0);
+    expect(player.bombsRemaining).toBeGreaterThan(0);
+
+    // 打空后重置训练场，保留当前武器并补满弹匣和备弹
+    player.weapon.ammoRemaining = 0;
+    player.weapon.reserveRemaining = 0;
+    expect(simulation.resetTraining()).toBe(true);
+    expect(player.weapon.definition.id).toBe('m72');
+    expect(player.weapon.ammoRemaining).toBe(1);
+    expect(player.weapon.reserveRemaining).toBe(7);
+  });
+
+  it('exposes all 21 concrete weapons across 9 training dock categories and tracks knockback distance', () => {
+    expect(TRAINING_CATEGORIES).toHaveLength(9);
+    const totalModels = TRAINING_CATEGORIES.reduce((sum, category) => sum + category.models.length, 0);
+    expect(totalModels).toBe(21);
+    expect(resolveTrainingCategory('m72').family).toBe('rocket');
+    expect(resolveTrainingCategory('hellfire').ultimate).toBe(true);
+
+    const simulation = training();
+    simulation.setDummyMoving(false);
+    const [player, dummy] = simulation.state.actors;
+    player!.position = { x: 400, y: 620 };
+    dummy!.position = { x: 600, y: 620 };
+    player!.facing = 1;
+    player!.protectionRemaining = 0;
+    dummy!.protectionRemaining = 0;
+
+    const telemetry = new TrainingTelemetry();
+    telemetry.observe(simulation.state);
+    simulation.selectTrainingWeapon('pistol');
+    simulation.step(FIXED_STEP, new Map([['p1', { ...idleInput(), shootHeld: true }]]));
+    for (let i = 0; i < 60; i++) {
+      simulation.step(FIXED_STEP, new Map());
+      telemetry.observe(simulation.state);
+    }
+    const afterPistol = telemetry.snapshot();
+    expect(afterPistol.hits).toBeGreaterThanOrEqual(1);
+    expect(afterPistol.bestPushPx).toBeGreaterThan(80);
+
+    // 切换武器自动重置该武器推距记录
+    simulation.selectTrainingWeapon('kar98k');
+    const afterSwitch = telemetry.observe(simulation.state);
+    expect(afterSwitch.weaponId).toBe('kar98k');
+    expect(afterSwitch.bestPushPx).toBe(0);
   });
 });

@@ -3,6 +3,10 @@ import { TRAINING_TASKS } from '../content/tutorial';
 import type { MatchState, WeaponId } from '../game/core/types';
 import { createWeaponIconCanvas } from '../presentation/WeaponArt';
 import { escapeLabel, formatTime } from './format';
+import {
+  formatTelemetryHtml, renderTrainingOverlay, renderVariantButtons, resolveTrainingCategory,
+} from './training/TrainingDock';
+import { TrainingTelemetry } from './training/TrainingTelemetry';
 
 export function matchLabel(state: Readonly<MatchState>): string {
   return state.actors.some(({ config }) => config.control === 'external') ? 'DeepSeek 对战' : MODE_LABELS[state.config.mode];
@@ -14,13 +18,30 @@ export class MatchHUD {
   private readonly weaponIcons = new Map<string, WeaponId>();
   private trainingDummyMoving = true;
   private requestedDummyMoving: boolean | null = null;
+  private tasksCollapsed: boolean | null = null;
+  private lastMatchId: string | undefined;
+  private lastDockWeapon: WeaponId | null = null;
+  private lastTelemetryHtml = '';
+  private readonly telemetry = new TrainingTelemetry();
 
   constructor(private readonly overlay: HTMLElement) {}
 
   render(state: Readonly<MatchState>, showIntro: boolean, publicRoom: boolean): void {
     const label = matchLabel(state);
     this.lastPhase = '';
+    this.lastDockWeapon = null;
+    this.lastTelemetryHtml = '';
     this.weaponIcons.clear();
+    if (this.lastMatchId !== state.config.matchId) {
+      this.lastMatchId = state.config.matchId;
+      this.tasksCollapsed = null;
+      this.telemetry.resetAll();
+    }
+    if (state.config.mode === 'training' && state.training) {
+      if (this.tasksCollapsed === null) {
+        this.tasksCollapsed = state.training.completedTasks.length >= TRAINING_TASKS.length;
+      }
+    }
     this.overlay.className = 'match-overlay';
     this.overlay.innerHTML = `
       <div class="hud-top">
@@ -33,25 +54,10 @@ export class MatchHUD {
       </div>
       <div class="countdown" aria-live="polite" hidden><small>准备就绪</small><strong></strong><span>保持移动，远离边缘。</span></div>
       <div class="spectator-banner" id="spectator-banner" hidden><small>SPECTATING</small><strong>本地玩家已出局 · 观战中</strong><span>本局结束后可重赛或返回菜单</span></div>
-      ${state.config.mode === 'training' && state.training ? this.trainingPanel(state, showIntro) : ''}`;
+      ${state.config.mode === 'training' && state.training ? renderTrainingOverlay(state, showIntro, this.tasksCollapsed ?? false) : ''}`;
     this.trainingDummyMoving = state.training?.dummyMoving ?? true;
     this.requestedDummyMoving = null;
     this.update(state);
-  }
-
-  private trainingPanel(state: Readonly<MatchState>, showIntro: boolean): string {
-    const training = state.training;
-    const done = training ? training.completedTasks.length : 0;
-    const tasks = TRAINING_TASKS.map((task) => `<li class="training-task ${training?.completed[task.id] ? 'done' : ''}" data-training-task="${task.id}"><b>${task.title}</b><span>${task.hint}</span></li>`).join('');
-    const intro = showIntro
-      ? `<div class="training-intro" id="training-intro"><small>第一次来训练台？</small><p>先按 A / D 移动，空格跳跃；按 J 开火。底栏 1—8 可直接换枪，右侧图鉴可试全部 17 个型号。</p><button data-action="dismiss-training-intro">知道了</button></div>`
-      : '';
-    return `<aside class="training-panel" aria-label="训练任务">
-      ${intro}
-      <div class="training-head"><strong>训练任务 <span id="training-progress">${done}/6</span></strong><span>不扣命 · 不计战绩</span></div>
-      <ul class="training-tasks">${tasks}</ul>
-      <div class="training-actions"><button data-action="dummy-toggle">${training?.dummyMoving ? '假人：移动中' : '假人：静止'}</button><button data-action="reset-training">重置训练</button><button data-action="encyclopedia">武器图鉴</button></div>
-    </aside>`;
   }
 
   update(state: Readonly<MatchState>): void {
@@ -70,7 +76,11 @@ export class MatchHUD {
       const card = this.overlay.querySelector(`#card-${actor.config.id}`);
       const stockText = state.config.mode === 'training' ? '∞ 无限生命' : `${'● '.repeat(actor.stocks)}${'○ '.repeat(Math.max(0, state.config.stocks - actor.stocks))}`;
       if (stocks && stocks.textContent !== stockText) stocks.textContent = stockText;
-      const ammo = actor.weapon.ammoRemaining === null ? '∞' : `${actor.weapon.ammoRemaining}/${actor.weapon.reserveRemaining}`;
+      const ammo = actor.weapon.ammoRemaining === null
+        ? '∞'
+        : actor.weapon.definition.infiniteReserve
+          ? `${actor.weapon.ammoRemaining}/∞`
+          : `${actor.weapon.ammoRemaining}/${actor.weapon.reserveRemaining}`;
       const reload = actor.reloadRemaining > 0 ? ` · 换弹 ${actor.reloadRemaining.toFixed(1)}s` : '';
       const tier = actor.weapon.definition.tier === 'ultimate' ? '终极 · ' : '';
       if (status) status.textContent = actor.status === 'eliminated' ? '已淘汰 · 观战中' : actor.status === 'respawning' ? '正在返回战场' : `${tier}${actor.weapon.definition.name} · ${ammo}${reload} · 炸弹 ${actor.bombsRemaining}`;
@@ -79,7 +89,19 @@ export class MatchHUD {
     }
     if (state.training) {
       const human = state.actors.find((actor) => actor.config.control === 'human');
-      if (human) this.trainingWeapon = human.weapon.definition.id;
+      if (human) {
+        this.trainingWeapon = human.weapon.definition.id;
+        this.syncTrainingDock(human.weapon.definition.id);
+        const tele = this.telemetry.observe(state);
+        const teleEl = this.overlay.querySelector<HTMLElement>('#training-telemetry');
+        if (teleEl) {
+          const html = formatTelemetryHtml(human.weapon.definition, tele);
+          if (html !== this.lastTelemetryHtml) {
+            teleEl.innerHTML = html;
+            this.lastTelemetryHtml = html;
+          }
+        }
+      }
       const progress = this.overlay.querySelector<HTMLElement>('#training-progress');
       if (progress) progress.textContent = `${state.training.completedTasks.length}/6`;
       for (const task of TRAINING_TASKS) {
@@ -106,6 +128,33 @@ export class MatchHUD {
     this.requestedDummyMoving = moving;
     this.updateDummyButton();
     return moving;
+  }
+
+  toggleTrainingTasks(): void {
+    this.tasksCollapsed = !(this.tasksCollapsed ?? false);
+    const panel = this.overlay.querySelector<HTMLElement>('#training-tasks-panel');
+    const button = this.overlay.querySelector<HTMLElement>('[data-action="toggle-training-tasks"]');
+    panel?.classList.toggle('collapsed', this.tasksCollapsed);
+    if (button) {
+      button.textContent = this.tasksCollapsed ? '展开 ▾' : '收起 ▴';
+      button.setAttribute('aria-expanded', String(!this.tasksCollapsed));
+    }
+  }
+
+  resetTelemetry(): void {
+    this.telemetry.resetAll(this.trainingWeapon);
+    this.lastTelemetryHtml = '';
+  }
+
+  private syncTrainingDock(weaponId: WeaponId): void {
+    if (this.lastDockWeapon === weaponId) return;
+    this.lastDockWeapon = weaponId;
+    const category = resolveTrainingCategory(weaponId);
+    for (const button of this.overlay.querySelectorAll<HTMLElement>('.dock-cat')) {
+      button.classList.toggle('active', button.dataset.family === category.family);
+    }
+    const variants = this.overlay.querySelector<HTMLElement>('#training-variants');
+    if (variants) variants.innerHTML = renderVariantButtons(weaponId);
   }
 
   private updateDummyButton(): void {

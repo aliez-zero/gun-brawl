@@ -103,6 +103,7 @@ fn build_config(content: &Content) -> MatchConfig {
             name: format!("P{}", index + 1),
             color: 0xffffff,
             control: Control::Human((index % 2) as u8 + 1),
+            sidearm: None,
         })
         .collect();
     MatchConfig {

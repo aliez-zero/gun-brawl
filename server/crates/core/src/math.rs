@@ -20,6 +20,10 @@ pub fn cos(x: f64) -> f64 {
     libm::cos(x)
 }
 
+pub fn atan2(y: f64, x: f64) -> f64 {
+    libm::atan2(y, x)
+}
+
 pub fn pow(x: f64, y: f64) -> f64 {
     libm::pow(x, y)
 }
@@ -97,6 +101,25 @@ pub fn segment_rect(from: Vec2, to: Vec2, rect: Rect) -> Option<f64> {
         }
     }
     Some(entry)
+}
+
+/// Closest point on segment `[from, to]` to `point`; returns `(fraction, distance)`.
+pub fn segment_point_closest(from: Vec2, to: Vec2, point: Vec2) -> (f64, f64) {
+    let dx = to.x - from.x;
+    let dy = to.y - from.y;
+    let len_sq = dx * dx + dy * dy;
+    let t = if len_sq <= 1e-12 {
+        0.0
+    } else {
+        clamp(
+            ((point.x - from.x) * dx + (point.y - from.y) * dy) / len_sq,
+            0.0,
+            1.0,
+        )
+    };
+    let cx = from.x + dx * t;
+    let cy = from.y + dy * t;
+    (t, hypot(point.x - cx, point.y - cy))
 }
 
 /// Add an impulse with the default movement cap.

@@ -20,6 +20,7 @@ impl Room {
                     name: format!("AI {}", index + 1),
                     ready: true,
                     difficulty: self.rules.bot_difficulty,
+                    sidearm: "pistol".into(),
                 };
             }
         }
@@ -81,6 +82,7 @@ impl Room {
                     name: player.name.clone(),
                     ready: false,
                     difficulty: 1,
+                    sidearm: "pistol".into(),
                 };
                 self.players.insert(player.id, sender);
                 self.broadcast_room();
@@ -136,6 +138,7 @@ impl Room {
                         name: format!("AI {}", slot_index + 1),
                         ready: true,
                         difficulty,
+                        sidearm: "pistol".into(),
                     };
                 } else if kind == SLOT_EMPTY && self.slots[slot_index].player != player {
                     self.slots[slot_index] = Slot::empty();

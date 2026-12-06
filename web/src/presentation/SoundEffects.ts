@@ -6,8 +6,8 @@ const SHOT_TONES: Partial<Record<WeaponId, [number, number, number, number]>> = 
   rifle: [160, 55, 0.055, 0.13], m416: [170, 60, 0.05, 0.12], akm: [135, 45, 0.065, 0.17], 'scar-l': [180, 65, 0.05, 0.12],
   shotgun: [95, 35, 0.09, 0.2], s686: [90, 30, 0.1, 0.22], s1897: [75, 28, 0.12, 0.22], s12k: [110, 40, 0.07, 0.18],
   sniper: [70, 30, 0.12, 0.22], kar98k: [80, 32, 0.11, 0.2], m24: [75, 28, 0.12, 0.22], awm: [55, 22, 0.16, 0.28],
-  rocket: [60, 25, 0.16, 0.24], rpg7: [55, 22, 0.18, 0.26], at4: [45, 20, 0.2, 0.28],
-  gatling: [240, 110, 0.03, 0.09], cannon: [40, 18, 0.22, 0.3],
+  rocket: [60, 25, 0.16, 0.24], m72: [68, 28, 0.15, 0.22], rpg7: [55, 22, 0.18, 0.26], at4: [45, 20, 0.2, 0.28],
+  gatling: [240, 110, 0.03, 0.09], cannon: [40, 18, 0.22, 0.3], hellfire: [52, 20, 0.2, 0.28],
 };
 
 const RELOAD_TONES: Partial<Record<WeaponId, [number, number]>> = {
@@ -16,8 +16,8 @@ const RELOAD_TONES: Partial<Record<WeaponId, [number, number]>> = {
   rifle: [420, 250], m416: [450, 270], akm: [380, 220], 'scar-l': [440, 260],
   shotgun: [330, 190], s686: [350, 200], s1897: [300, 170], s12k: [360, 210],
   sniper: [470, 280], kar98k: [500, 300], m24: [480, 290], awm: [430, 250],
-  rocket: [260, 160], rpg7: [250, 150], at4: [230, 140],
-  gatling: [520, 300], cannon: [200, 120],
+  rocket: [260, 160], m72: [280, 175], rpg7: [250, 150], at4: [230, 140],
+  gatling: [520, 300], cannon: [200, 120], hellfire: [210, 130],
 };
 
 export class SoundEffects {

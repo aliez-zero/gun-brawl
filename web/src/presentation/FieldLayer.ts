@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { getWeapon } from '../content/weapons';
 import { BOMB } from '../game/core/constants';
 import type { BattleEvent, MatchState, WeaponId } from '../game/core/types';
 import { BOMB_ART, bombArtKey, createBombArtCanvas } from './BombArt';
@@ -80,6 +81,14 @@ export class FieldLayer {
       const bob = Math.sin(this.clock * 3 + drop.id) * 1.8;
       const y = drop.position.y - 20 + bob;
       const alphaBox = drop.warning ? 0.55 + 0.45 * Math.sin(this.clock * 14) : 1;
+      const isUltimate = getWeapon(drop.weaponId).tier === 'ultimate';
+      if (isUltimate) {
+        const beacon = 0.5 + 0.5 * Math.sin(this.clock * 7 + drop.id);
+        this.graphics.fillStyle(accent, (0.09 + 0.08 * beacon) * alphaBox);
+        this.graphics.fillRect(x - 16, y - 92, 32, 82);
+        this.graphics.lineStyle(2, accent, (0.35 + 0.4 * beacon) * alphaBox);
+        this.graphics.strokeRoundedRect(x - 29, y - 22, 58, 44, 8);
+      }
       this.graphics.fillStyle(0x101a21, 0.92 * alphaBox);
       this.graphics.lineStyle(3, accent, alphaBox);
       this.graphics.fillRoundedRect(x - 25, y - 18, 50, 36, 6);
@@ -217,14 +226,19 @@ export class FieldLayer {
       }
 
       // 2. Primary crisp pressure shockwave ring matching true explosion radius
-      const waveColor = burst.source === 'bomb' ? 0xffb347 : 0xff7840;
-      this.fxGraphics.lineStyle(5.5 * (1 - t) + 1.2, waveColor, 0.92 * (1 - t));
+      const hellfireBlast = burst.source === 'rocket' && burst.radius >= 250;
+      const waveColor = burst.source === 'bomb' ? 0xffb347 : hellfireBlast ? 0xff2b1f : 0xff7840;
+      this.fxGraphics.lineStyle((hellfireBlast ? 7 : 5.5) * (1 - t) + 1.2, waveColor, 0.94 * (1 - t));
       this.fxGraphics.strokeCircle(burst.x, burst.y, outerR);
-      this.fxGraphics.lineStyle(2.2 * (1 - t) + 0.6, 0xfff0b3, 0.75 * (1 - t));
+      this.fxGraphics.lineStyle(2.4 * (1 - t) + 0.6, hellfireBlast ? 0xffa64d : 0xfff0b3, 0.8 * (1 - t));
       this.fxGraphics.strokeCircle(burst.x, burst.y, outerR * 0.76);
+      if (hellfireBlast) {
+        this.fxGraphics.lineStyle(2.5 * (1 - t), 0xc824ff, 0.55 * (1 - t));
+        this.fxGraphics.strokeCircle(burst.x, burst.y, outerR * 0.52);
+      }
 
       // 3. Flying shrapnel / ember streaks radiating from detonation core
-      const sparks = 10;
+      const sparks = hellfireBlast ? 16 : 10;
       for (let i = 0; i < sparks; i++) {
         const a = (i / sparks) * Math.PI * 2 + burst.seed + (i % 2) * 0.14;
         const speedFactor = 0.72 + ((i * 37) % 10) * 0.04;

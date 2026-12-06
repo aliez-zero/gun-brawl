@@ -1,7 +1,10 @@
 import { BINDING_ACTIONS, cloneBindings, keyLabel, rebind } from '../content/controls';
 import type { ControlAction, KeyBindings } from '../content/controls';
 import { MatchHUD, matchLabel } from './MatchHUD';
-import { ARMORY_WEAPONS, weaponBurstImpulse, weaponRole, weaponSustainedImpulse } from '../content/weapons';
+import {
+  ARMORY_WEAPONS, ULTIMATE_WEAPONS, getWeapon, isPistolId, weaponBurstImpulse, weaponGradeLabel, weaponRole,
+  weaponSustainedImpulse, weaponWeightPenalty,
+} from '../content/weapons';
 import { createWeaponIconCanvas } from '../presentation/WeaponArt';
 import { DIFFICULTY_LABELS, MODE_LABELS } from '../content/matches';
 import type { CustomMatchSettings } from '../content/matches';
@@ -11,11 +14,13 @@ import { APPEARANCE_PRESETS, isCharacterStyle, normalizeAppearance, presetAppear
 import { CAMPAIGN_LEVELS, getCampaignLevel } from '../content/campaign';
 import type { CampaignProgress } from '../content/campaign';
 import { getArena, isMapId } from '../content/maps';
-import type { CharacterAppearance, GameMode, HumanSlot, MatchResult, MatchState, WeaponId } from '../game/core/types';
+import { weaponMobility } from '../game/core/types';
+import type { CharacterAppearance, GameMode, HumanSlot, MatchResult, MatchState, PistolId, WeaponId } from '../game/core/types';
 import { isGameMode } from '../storage/SaveStore';
 import type { SaveData } from '../storage/SaveStore';
 import { appearanceEditor, drawAppearancePreviews } from './appearance/AppearanceEditor';
 import { stopAppearancePreview } from './appearance/AppearanceMotionPreview';
+import { drawSidearmPreviews, sidearmPicker } from './loadout/SidearmPicker';
 import { drawMapPreviews, mapPicker } from './maps/MapPicker';
 import type { DeepSeekInfo, DeepSeekStatus } from '../adapters/ai/DeepSeekClient';
 import { deepSeekSetup } from './DeepSeekSetup';
@@ -40,9 +45,11 @@ export interface UIActions {
   settings: () => void;
   help: () => void;
   appearance: () => void;
+  sidearms: () => void;
   maps: () => void;
   close: () => void;
   setAppearance: (slot: HumanSlot, look: CharacterAppearance) => void;
+  setSidearm: (slot: HumanSlot, id: PistolId) => void;
   setMap: (id: string) => void;
   setVolume: (volume: number) => void;
   setMusic: (settings: Partial<MusicSettings>) => void;
@@ -52,6 +59,8 @@ export interface UIActions {
   startCustom: (settings: CustomMatchSettings) => void;
   resetTraining: () => void;
   setDummyMoving: (value: boolean) => void;
+  selectTrainingWeapon: (weaponId: WeaponId) => void;
+  refillTraining: () => void;
   startTrainingWeapon: (weaponId: WeaponId) => void;
   dismissTrainingIntro: () => void;
   encyclopedia: () => void;
@@ -98,6 +107,7 @@ export class GameUI {
             <span class="build-tag"><i></i> READY TO RUMBLE</span>
             <button type="button" class="text-button music-toggle" data-action="toggleMusic" aria-pressed="${save.settings.music.enabled}" aria-label="${save.settings.music.enabled ? '关闭' : '开启'}背景音乐"><span class="music-icon" aria-hidden="true">♫</span><span class="music-toggle-label">音乐</span></button>
             <button class="text-button" data-action="appearance">角色外观 <span aria-hidden="true">✦</span></button>
+            <button class="text-button" data-action="sidearms">随身手枪 <span aria-hidden="true">⌖</span></button>
             <button class="text-button" data-action="help">操作说明 <span aria-hidden="true">↗</span></button>
             <button class="text-button" data-action="settings">设置 <span aria-hidden="true">⚙</span></button>
           </nav>
@@ -174,14 +184,35 @@ export class GameUI {
         if (refreshCustomValidation(this.overlay, settings)) this.actions.startCustom(settings);
         return;
       }
-      if (action === 'reset-training') { this.actions.resetTraining(); return; }
+      if (action === 'reset-training') { this.hud.resetTelemetry(); this.actions.resetTraining(); button.blur(); return; }
       if (action === 'dummy-toggle') {
         this.actions.setDummyMoving(this.hud.toggleDummy());
+        button.blur();
+        return;
+      }
+      if (action === 'toggle-training-tasks') {
+        this.hud.toggleTrainingTasks();
+        button.blur();
+        return;
+      }
+      if (action === 'training-weapon') {
+        const weaponId = button.dataset.weapon as WeaponId;
+        if (weaponId) {
+          this.hud.trainingWeapon = weaponId;
+          this.actions.selectTrainingWeapon(weaponId);
+        }
+        button.blur();
+        return;
+      }
+      if (action === 'training-refill') {
+        this.actions.refillTraining();
+        button.blur();
         return;
       }
       if (action === 'dismiss-training-intro') {
         this.actions.dismissTrainingIntro();
         this.overlay.querySelector('#training-intro')?.remove();
+        button.blur();
         return;
       }
       if (action === 'encyclopedia') { this.actions.encyclopedia(); return; }
@@ -198,7 +229,7 @@ export class GameUI {
       }
       if (action === 'train-weapon') {
         const weaponId = button.dataset.weapon as WeaponId;
-        if (ARMORY_WEAPONS.some((weapon) => weapon.id === weaponId)) {
+        if ([...ARMORY_WEAPONS, ...ULTIMATE_WEAPONS].some((weapon) => weapon.id === weaponId)) {
           this.hud.trainingWeapon = weaponId;
           this.actions.startTrainingWeapon(weaponId);
         }
@@ -207,6 +238,16 @@ export class GameUI {
       if (action === 'appearance-slot') {
         if (button.dataset.slot === '1' || button.dataset.slot === '2') this.editingSlot = Number(button.dataset.slot) as HumanSlot;
         this.showAppearance(this.editNextRound); return;
+      }
+      if (action === 'sidearm-slot') {
+        if (button.dataset.slot === '1' || button.dataset.slot === '2') this.editingSlot = Number(button.dataset.slot) as HumanSlot;
+        this.showSidearms(this.editNextRound); return;
+      }
+      if (action === 'select-sidearm' && isPistolId(button.dataset.sidearm)) {
+        this.actions.setSidearm(this.editingSlot, button.dataset.sidearm);
+        this.showSidearms(this.editNextRound);
+        this.overlay.querySelector<HTMLButtonElement>(`[data-action="select-sidearm"][data-sidearm="${button.dataset.sidearm}"]`)?.focus({ preventScroll: true });
+        return;
       }
       if (action === 'look-preset' && isCharacterStyle(button.dataset.value)) {
         this.actions.setAppearance(this.editingSlot, presetAppearance(button.dataset.value));
@@ -308,6 +349,7 @@ export class GameUI {
     this.overlay.className = 'menu-overlay';
     const map = getArena(this.save.selectedMapId);
     const look = APPEARANCE_PRESETS.find((entry) => entry.id === this.save.appearances[1].style)!;
+    const sidearm = getWeapon(this.save.sidearms[1]);
     this.mapLabel.textContent = map.name + ' / ' + map.subtitle;
     const descriptions: Record<GameMode, string> = {
       'duel-ai': '和 AI 过过招，练一手漂亮的击退。',
@@ -325,8 +367,8 @@ export class GameUI {
           ${(['duel-ai', 'local-duel', 'campaign', 'training', 'custom'] as const).map((mode, index) => `<button class="mode-option ${this.selected === mode ? 'selected' : ''}" data-action="mode" data-mode="${mode}" aria-pressed="${this.selected === mode}"><small>0${index + 1}</small><span>${MODE_LABELS[mode]}</span><i>${mode === 'duel-ai' ? '◈' : mode === 'local-duel' ? '▦' : mode === 'campaign' ? '♛' : mode === 'training' ? '◎' : '⚙'}</i></button>`).join('')}
         </div>
         <p class="mode-description">${descriptions[this.selected]}</p>
-        <div class="loadout-actions"><button data-action="appearance"><span>✦ 角色外观</span><small>${look.name} ↗</small></button><button data-action="maps"><span>▧ 更换地图</span><small>${map.name} ↗</small></button></div>
-        <div class="menu-tools"><button class="encyclopedia-entry" data-action="encyclopedia"><span>▤ 武器图鉴</span><small>17 个型号 / 直接试枪 ↗</small></button><button class="encyclopedia-entry online-entry" data-action="online"><span>◉ 联机对战</span><small>创建房间 / 房间码加入 ↗</small></button><button class="encyclopedia-entry deepseek-entry" data-action="deepseek" ${this.ready ? '' : 'disabled'}><span>◈ DeepSeek 对战</span><small>外部 AI 直接操作 ↗</small></button></div>
+        <div class="loadout-actions"><button data-action="appearance"><span>✦ 角色外观</span><small>${look.name} ↗</small></button><button data-action="sidearms"><span>⌖ 随身手枪</span><small>${escapeLabel(sidearm.name)} ↗</small></button><button data-action="maps"><span>▧ 更换地图</span><small>${map.name} ↗</small></button></div>
+        <div class="menu-tools"><button class="encyclopedia-entry" data-action="encyclopedia"><span>▤ 武器图鉴</span><small>21 把武器 / 直接试枪 ↗</small></button><button class="encyclopedia-entry online-entry" data-action="online"><span>◉ 联机对战</span><small>创建房间 / 房间码加入 ↗</small></button><button class="encyclopedia-entry deepseek-entry" data-action="deepseek" ${this.ready ? '' : 'disabled'}><span>◈ DeepSeek 对战</span><small>外部 AI 直接操作 ↗</small></button></div>
         <button class="start-button" data-action="start" ${this.ready ? '' : 'disabled'}><span>${!this.ready ? '正在准备战场' : this.selected === 'custom' ? '配置对局' : this.selected === 'campaign' ? '选择关卡' : '进入战场'}</span><span>↗</span></button>
         <div class="match-rules"><span>${this.selected === 'training' ? '无限练习' : this.selected === 'custom' ? '2—4 人自由配置' : this.selected === 'campaign' ? '六关战役' : '每人 3 条命'}</span><i></i><span>${this.selected === 'training' ? '随时重新开始' : this.selected === 'custom' ? '可关闭特殊投放' : this.selected === 'campaign' ? '胜利解锁下一关' : '最后存活者获胜'}</span></div>
       </div>
@@ -387,7 +429,14 @@ export class GameUI {
   }
 
   showPause(): void {
-    this.dialog('TIME OUT', '喘口气，再上场。', '<p class="dialog-copy">战场已经暂停，返回后会有 3 秒准备时间。</p><button class="start-button" data-action="resume"><span>继续对战</span><span>↗</span></button><div class="dialog-actions"><button data-action="restart">重新开始</button><button data-action="appearance">角色外观</button><button data-action="maps">更换地图</button><button data-action="settings">设置</button><button data-action="menu">返回主菜单</button></div>');
+    this.dialog('TIME OUT', '喘口气，再上场。', '<p class="dialog-copy">战场已经暂停，返回后会有 3 秒准备时间。</p><button class="start-button" data-action="resume"><span>继续对战</span><span>↗</span></button><div class="dialog-actions"><button data-action="restart">重新开始</button><button data-action="appearance">角色外观</button><button data-action="sidearms">随身手枪</button><button data-action="maps">更换地图</button><button data-action="settings">设置</button><button data-action="menu">返回主菜单</button></div>');
+  }
+
+  showSidearms(nextRound = false): void {
+    this.editNextRound = nextRound;
+    const selected = this.save.sidearms[this.editingSlot];
+    this.dialog('SIDEARM LOADOUT', '选择你的随身手枪。', sidearmPicker(this.editingSlot, selected, nextRound), 'sidearm-panel');
+    drawSidearmPreviews(this.overlay);
   }
 
   showAppearance(nextRound = false): void {
@@ -437,30 +486,44 @@ export class GameUI {
   }
 
   showEncyclopedia(): void {
-    const cards = ARMORY_WEAPONS.map((weapon) => {
+    const roster = [...ARMORY_WEAPONS, ...ULTIMATE_WEAPONS];
+    const cards = roster.map((weapon) => {
       const id = weapon.id;
-      const magazine = weapon.maxAmmo === null ? '∞' : `${weapon.maxAmmo}/${weapon.reserveAmmo ?? 0}`;
+      const magazine = weapon.maxAmmo === null
+        ? '∞'
+        : weapon.infiniteReserve
+          ? `${weapon.maxAmmo}/∞`
+          : `${weapon.maxAmmo}/${weapon.reserveAmmo ?? 0}`;
       const spread = weapon.pellets > 1
         ? `${weapon.pellets} 丸 · ±${Math.round(weapon.spreadRadians * 180 / Math.PI)}°`
-        : '单发直线';
-      const blast = weapon.explosion ? ` · 爆炸 ${weapon.explosion.radius}px` : '';
+        : weapon.homing
+          ? '追踪导弹 · 无目标直线'
+          : '单发直线';
+      const blast = weapon.explosion
+        ? ` · 爆炸 ${weapon.explosion.radius}px${weapon.explosion.proximityRadius ? ` · 近炸 ${weapon.explosion.proximityRadius * 2}px` : ''}`
+        : '';
+      const spinUp = weapon.spinUpTime ? ` · 预热 ${weapon.spinUpTime}s` : '';
+      const falloff = weapon.rangeFalloffMin ? ' · 距离浮动' : '';
+      const penalty = weaponWeightPenalty(weapon);
+      const weightNote = penalty > 0 ? ` · 机动 ${Math.round(weaponMobility(weapon) * 100)}% (-${penalty}%)` : '';
       const selected = id === this.hud.trainingWeapon;
+      const gradeKey = weapon.tier === 'ultimate' ? 'ultimate' : (weapon.grade ?? 'mid');
       const burst = weaponBurstImpulse(weapon);
       const sustained = weaponSustainedImpulse(weapon);
-      const burstWidth = Math.max(3, Math.min(100, Math.round(burst / 12.5)));
-      const sustainedWidth = Math.max(3, Math.min(100, Math.round(sustained / 22)));
+      const burstWidth = Math.max(3, Math.min(100, Math.round(burst / 35)));
+      const sustainedWidth = Math.max(3, Math.min(100, Math.round(sustained / 35)));
       return `<article class="weapon-card ${weapon.tier === 'ultimate' ? 'ultimate' : ''} ${selected ? 'selected' : ''}" ${selected ? 'aria-current="true"' : ''}>
         <canvas class="weapon-card-art" data-weapon-art="${id}" width="120" height="48" aria-label="${escapeLabel(weapon.name)} 轮廓"></canvas>
-        <div class="weapon-card-head"><strong>${escapeLabel(weapon.name)}</strong><small>${selected ? '当前试枪' : weaponRole(id)}</small></div>
-        <p>${magazine} 弹匣 · 换弹 ${weapon.reloadTime ?? '—'}s</p>
-        <p>${Math.round(weapon.interval * 1000)}ms / 发 · ${weapon.range}px · 击退 ${weapon.knockback}</p>
+        <div class="weapon-card-head"><span class="weapon-title-group"><strong>${escapeLabel(weapon.name)}</strong><span class="weapon-grade grade-${gradeKey}">${weaponGradeLabel(weapon)}</span></span><small>${selected ? '当前试枪' : weaponRole(id)}</small></div>
+        <p>${magazine} 弹匣 · 换弹 ${weapon.reloadTime ?? '—'}s${weightNote}</p>
+        <p>${Math.round(weapon.interval * 1000)}ms / 发${spinUp} · ${weapon.range}px · 击退 ${weapon.knockback}${falloff}</p>
         <p>${spread}${blast}</p>
         <div class="weapon-power"><span>单发 ${burst}</span><i><b style="width:${burstWidth}%"></b></i></div>
         <div class="weapon-power sustained"><span>持续 ${sustained}/s</span><i><b style="width:${sustainedWidth}%"></b></i></div>
         <button data-action="train-weapon" data-weapon="${id}">用此枪训练 ↗</button>
       </article>`;
     }).join('');
-    this.dialog('ARMORY', '十七个型号，真实参数。', `<p class="dialog-copy">六类标准枪共 17 个具体型号，逐枪展示弹匣、备弹、换弹、射速、射程、击退与后坐；点任意型号可直接进入训练场试枪。训练中 1—8 为类别代表。</p><div class="encyclopedia-grid">${cards}</div><div class="dialog-actions"><button data-action="close">返回</button></div>`);
+    this.dialog('ARMORY', '二十一把武器，真实参数。', `<p class="dialog-copy">六类标准枪 18 个具体型号（每类均有下 / 中 / 上三品）+ 3 把终极武器（加特林 / 重炮狙击枪 / 地狱火箭筒），点任意武器可直接进入训练场试枪。训练中 1—9 为类别代表。</p><div class="encyclopedia-grid">${cards}</div><div class="dialog-actions"><button data-action="close">返回</button></div>`);
     for (const canvas of this.overlay.querySelectorAll<HTMLCanvasElement>('[data-weapon-art]')) {
       const id = canvas.dataset.weaponArt as WeaponId | undefined;
       if (!id) continue;
@@ -498,7 +561,7 @@ export class GameUI {
       ${musicSettings(this.save.settings.music, this.musicState)}
       <label class="toggle-row" for="reduced-motion"><span>减少画面震动<small>保留命中反馈，关闭镜头震动。</small></span><input id="reduced-motion" type="checkbox" ${this.save.settings.reducedMotion ? 'checked' : ''} /></label>
       <div class="binding-section"><div class="binding-heading"><span>键位</span><button class="link-button" data-action="reset-bindings">恢复默认</button></div>
-        <p class="setting-note" id="binding-status">点击按键后按新键；Esc 取消；冲突键不会保存。系统键与训练 1—8 保留。</p>
+        <p class="setting-note" id="binding-status">点击按键后按新键；Esc 取消；冲突键不会保存。系统键与训练 1—9 保留。</p>
         <div class="binding-grid">${bindingRows}</div>
       </div>
       <button class="danger-button" data-action="clear-save">清除本地存档</button>
@@ -512,7 +575,7 @@ export class GameUI {
         const keys = this.save.bindings[slot];
         return `<div><strong>玩家 ${slot}</strong><p><kbd>${escapeLabel(keys.left.label)}</kbd> <kbd>${escapeLabel(keys.right.label)}</kbd> 移动</p><p><kbd>${escapeLabel(keys.jump.label)}</kbd> 跳跃 / 二段跳</p><p><kbd>${escapeLabel(keys.drop.label)}</kbd> 向下穿台</p><p><kbd>${escapeLabel(keys.shoot.label)}</kbd> 持续开火</p><p><kbd>${escapeLabel(keys.reload.label)}</kbd> 换弹 <kbd>${escapeLabel(keys.bomb.label)}</kbd> 投弹</p></div>`;
       }).join('')}</div>
-      <p class="help-note"><kbd>Esc</kbd> 暂停 · 切换窗口会自动暂停 · 自由练习不限时间与生命，按 <kbd>1—8</kbd> 直接试八把枪（7—8 为终极武器）。</p>
+      <p class="help-note"><kbd>Esc</kbd> 暂停 · 切换窗口会自动暂停 · 自由练习不限时间与生命，按 <kbd>1—9</kbd> 直接试九类武器（7—9 为终极武器）。</p>
       <button class="start-button" data-action="close"><span>明白了</span><span>↗</span></button>`);
   }
 
@@ -535,7 +598,7 @@ export class GameUI {
     const p2 = this.save.bindings[2];
     this.footer.innerHTML = mode === 'local-duel'
       ? `<span>P1 <kbd>${escapeLabel(p1.left.label)} ${escapeLabel(p1.right.label)}</kbd> 移动 <kbd>${escapeLabel(p1.jump.label)}</kbd> 跳 <kbd>${escapeLabel(p1.drop.label)}</kbd> 穿台 <kbd>${escapeLabel(p1.shoot.label)}</kbd> 开火 <kbd>${escapeLabel(p1.reload.label)}</kbd> 换弹 <kbd>${escapeLabel(p1.bomb.label)}</kbd> 投弹</span><span>P2 <kbd>${escapeLabel(p2.left.label)} ${escapeLabel(p2.right.label)}</kbd> 移动 <kbd>${escapeLabel(p2.jump.label)}</kbd> 跳 <kbd>${escapeLabel(p2.drop.label)}</kbd> 穿台 <kbd>${escapeLabel(p2.shoot.label)}</kbd> 开火 <kbd>${escapeLabel(p2.reload.label)}</kbd> 换弹 <kbd>${escapeLabel(p2.bomb.label)}</kbd> 投弹</span><span><kbd>Esc</kbd> 暂停</span>`
-      : `<span><kbd>${escapeLabel(p1.left.label)}</kbd> <kbd>${escapeLabel(p1.right.label)}</kbd> 移动</span><span><kbd>${escapeLabel(p1.jump.label)}</kbd> 二段跳</span><span><kbd>${escapeLabel(p1.drop.label)}</kbd> 穿台</span><span><kbd>${escapeLabel(p1.shoot.label)}</kbd> 开火</span><span><kbd>${escapeLabel(p1.reload.label)}</kbd> 换弹</span><span><kbd>${escapeLabel(p1.bomb.label)}</kbd> 投弹</span><span><kbd>1—8</kbd> 试枪</span><span><kbd>Esc</kbd> 暂停</span>`;
+      : `<span><kbd>${escapeLabel(p1.left.label)}</kbd> <kbd>${escapeLabel(p1.right.label)}</kbd> 移动</span><span><kbd>${escapeLabel(p1.jump.label)}</kbd> 二段跳</span><span><kbd>${escapeLabel(p1.drop.label)}</kbd> 穿台</span><span><kbd>${escapeLabel(p1.shoot.label)}</kbd> 开火</span><span><kbd>${escapeLabel(p1.reload.label)}</kbd> 换弹</span><span><kbd>${escapeLabel(p1.bomb.label)}</kbd> 投弹</span><span><kbd>1—9</kbd> 试枪</span><span><kbd>Esc</kbd> 暂停</span>`;
   }
 }
 

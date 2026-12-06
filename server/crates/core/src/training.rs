@@ -98,7 +98,7 @@ impl Training {
         state.overtime = false;
         state.result = None;
         for (index, actor) in state.actors.iter_mut().enumerate() {
-            let weapon = actor.weapon;
+            let weapon_id = actor.weapon.weapon;
             *actor = create_actor(
                 actor.config.clone(),
                 state
@@ -111,10 +111,9 @@ impl Training {
                     .unwrap_or_default(),
                 state.config.stocks,
                 state.config.map.width / 2.0,
-                weapon.weapon,
-                state.config.weapon(weapon.weapon),
+                weapon_id,
+                state.config.weapon(weapon_id),
             );
-            actor.weapon = weapon;
             actor.protection_remaining = 0.0;
         }
     }

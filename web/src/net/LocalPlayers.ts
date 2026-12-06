@@ -57,6 +57,7 @@ class LocalPrediction {
     this.wasm.reconcile(this.handle, {
       ...position(wire), vx: wire.vx / 8, vy: wire.vy / 8, impulseX: wire.impulseX / 8, impulseY: wire.impulseY / 8,
       facing: wire.facing, grounded: wire.flags & 1, jumps: (wire.flags >> 1) & 3,
+      weapon: wire.weapon,
       groundedPlatform: wire.groundedPlatform, dropPlatform: wire.dropPlatform,
       dropTimer: wire.dropTimer, coyoteTimer: wire.coyoteTimer, jumpTimer: wire.jumpTimer,
     });

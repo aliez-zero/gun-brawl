@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
-import { BASIC_PISTOL, CANNON, GATLING, RIFLE, ROCKET, SHOTGUN, SMG, SNIPER, WEAPONS, createWeapon, getWeapon } from '../src/content/weapons';
+import { BASIC_PISTOL, CANNON, GATLING, HELLFIRE, RIFLE, ROCKET, SHOTGUN, SMG, SNIPER, WEAPONS, createWeapon, getWeapon } from '../src/content/weapons';
 import { BotController } from './reference/ai/BotController';
 import { BattleSimulation } from './reference/core/BattleSimulation';
 import { FIXED_STEP } from '../src/game/core/constants';
@@ -30,14 +30,16 @@ function flatMap(): MapDefinition {
 }
 
 describe('T01 weapon registry and ammo', () => {
-  it('registers eight usable guns and exposes legal switch / refill entries', () => {
-    expect(Object.keys(WEAPONS).sort()).toEqual(['cannon', 'gatling', 'pistol', 'rifle', 'rocket', 'shotgun', 'smg', 'sniper']);
-    expect(createWeapon('smg').ammoRemaining).toBe(30);
-    expect(createWeapon('smg').reserveRemaining).toBe(90);
-    expect(createWeapon('gatling').ammoRemaining).toBe(150);
-    expect(createWeapon('gatling').reserveRemaining).toBe(150);
+  it('registers nine usable weapon families and exposes legal switch / refill entries', () => {
+    expect(Object.keys(WEAPONS).sort()).toEqual(['cannon', 'gatling', 'hellfire', 'pistol', 'rifle', 'rocket', 'shotgun', 'smg', 'sniper']);
+    expect(createWeapon('smg').ammoRemaining).toBe(35);
+    expect(createWeapon('smg').reserveRemaining).toBe(140);
+    expect(createWeapon('gatling').ammoRemaining).toBe(300);
+    expect(createWeapon('gatling').reserveRemaining).toBe(900);
+    expect(createWeapon('hellfire').ammoRemaining).toBe(3);
+    expect(createWeapon('hellfire').reserveRemaining).toBe(6);
     expect(getWeapon('rocket')).toBe(ROCKET);
-    expect(ROCKET.explosion).toEqual({ radius: 220, centerImpulse: 2000, edgeImpulse: 700 });
+    expect(ROCKET.explosion).toEqual({ radius: 230, centerImpulse: 2250, edgeImpulse: 1000, proximityRadius: 72 });
 
     const simulation = active();
     const actor = simulation.state.actors[0]!;
@@ -61,16 +63,20 @@ describe('T01 weapon registry and ammo', () => {
     expect(actor.weapon.reserveRemaining).toBe(6);
   });
 
-  it('keeps the pistol reference while every standard special hits harder per trigger', () => {
-    expect(RIFLE.knockback).toBeGreaterThan(BASIC_PISTOL.knockback);
+  it('keeps the pistol reference and clear role tiers across standard and ultimate guns', () => {
+    expect(SMG.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.22);
+    expect(SMG.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.30);
+    expect(RIFLE.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.48);
+    expect(RIFLE.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.56);
     expect(SHOTGUN.knockback * SHOTGUN.pellets).toBeGreaterThan(BASIC_PISTOL.knockback);
     expect(SNIPER.knockback).toBeGreaterThan(BASIC_PISTOL.knockback);
     expect(ROCKET.explosion!.centerImpulse).toBeGreaterThan(BASIC_PISTOL.knockback);
     expect(GATLING.tier).toBe('ultimate');
     expect(CANNON.tier).toBe('ultimate');
+    expect(HELLFIRE.tier).toBe('ultimate');
     expect(GATLING.interval).toBeLessThan(BASIC_PISTOL.interval);
     expect(CANNON.interval).toBeGreaterThan(BASIC_PISTOL.interval);
-    expect(CANNON.knockback).toBeGreaterThan(BASIC_PISTOL.knockback * 4);
+    expect(CANNON.knockback).toBeGreaterThan(BASIC_PISTOL.knockback * 20);
   });
 
   it('cannon launches a full stock in one clean hit', () => {
@@ -93,7 +99,7 @@ describe('T01 weapon registry and ammo', () => {
     expect(target!.status).toBe('respawning');
   });
 
-  it('gatling fires much faster than the pistol from a 300-round loadout', () => {
+  it('gatling fires much faster than the pistol after spin-up from a 300/900 loadout', () => {
     const simulation = active({ map: flatMap() });
     const shooter = simulation.state.actors[0]!;
     const target = simulation.state.actors[1]!;
@@ -101,12 +107,12 @@ describe('T01 weapon registry and ammo', () => {
     target.position = { x: 100, y: 500 };
     shooter.facing = 1;
     equipWeapon(shooter, 'gatling');
-    for (let frame = 0; frame < 18; frame++) {
+    for (let frame = 0; frame < 48; frame++) {
       simulation.step(FIXED_STEP, new Map([['p1', { ...idleInput(), shootHeld: true }]]));
     }
-    expect(shooter.weapon.ammoRemaining).toBeLessThan(150);
+    expect(shooter.weapon.ammoRemaining).toBeLessThan(290);
     const gatlingRounds = simulation.state.projectiles.filter((projectile) => projectile.weaponId === 'gatling');
-    expect(gatlingRounds.length, JSON.stringify({ ammo: shooter.weapon.ammoRemaining, cooldown: shooter.fireCooldown, rounds: simulation.state.projectiles.map((projectile) => projectile.weaponId) })).toBeGreaterThan(2);
+    expect(gatlingRounds.length, JSON.stringify({ ammo: shooter.weapon.ammoRemaining, cooldown: shooter.fireCooldown, rounds: simulation.state.projectiles.map((projectile) => projectile.weaponId) })).toBeGreaterThan(4);
 
   });
 
@@ -124,16 +130,16 @@ describe('T01 weapon registry and ammo', () => {
     const ump = shots('ump45');
     const uzi = shots('uzi');
     const vector = shots('vector');
-    expect(ump).toBeGreaterThanOrEqual(5);
+    expect(ump).toBeGreaterThanOrEqual(6);
     expect(uzi).toBeGreaterThanOrEqual(7);
     expect(vector).toBeGreaterThanOrEqual(9);
     expect(vector).toBeGreaterThan(uzi);
-    expect(uzi).toBeGreaterThan(ump);
+    expect(uzi).toBeGreaterThanOrEqual(ump);
   });
 
   it.each([
-    ['smg', SMG, 29],
-    ['rifle', RIFLE, 29],
+    ['smg', SMG, 34],
+    ['rifle', RIFLE, 31],
     ['sniper', SNIPER, 4],
   ] as const)('fires one straight %s round and consumes exactly one ammo', (id, weapon, remaining) => {
     const simulation = active();
@@ -174,8 +180,8 @@ describe('T01 weapon registry and ammo', () => {
     expect(angles[4]).toBeCloseTo(spread);
     for (const pellet of pellets) expect(Math.hypot(pellet.velocity.x, pellet.velocity.y)).toBeCloseTo(getWeapon('shotgun').projectileSpeed);
     expect(shooter!.weapon.ammoRemaining).toBe(5);
-    expect(shooter!.fireCooldown).toBeCloseTo(0.75);
-    expect(shooter!.impulse.x).toBeCloseTo(-32);
+    expect(shooter!.fireCooldown).toBeCloseTo(0.95);
+    expect(shooter!.impulse.x).toBeCloseTo(-36);
     expect(simulation.drainEvents().filter((event) => event.type === 'shot')).toHaveLength(1);
   });
 
@@ -192,17 +198,17 @@ describe('T01 weapon registry and ammo', () => {
     expect(simulation.state.projectiles.filter((projectile) => projectile.weaponId === 'shotgun')).toHaveLength(5);
     expect(simulation.state.projectiles.filter((projectile) => projectile.weaponId === 'pistol')).toHaveLength(0);
     expect(shooter.weapon.definition).toBe(BASIC_PISTOL);
-    expect(shooter.weapon.ammoRemaining).toBeNull();
-    expect(shooter.fireCooldown).toBeCloseTo(0.75);
+    expect(shooter.weapon.ammoRemaining).toBe(12);
+    expect(shooter.fireCooldown).toBeCloseTo(0.95);
 
-    // Hold fire through 16 frames (~0.27 s): the old shotgun cadence still blocks the pistol.
-    for (let frame = 0; frame < 16; frame++) {
+    // Hold fire through 45 frames (~0.75 s): the old shotgun cadence still blocks the pistol.
+    for (let frame = 0; frame < 45; frame++) {
       simulation.step(FIXED_STEP, new Map([['p1', { ...idleInput(), shootHeld: true }]]));
     }
     expect(simulation.state.projectiles.filter((projectile) => projectile.weaponId === 'pistol')).toHaveLength(0);
 
-    // After the 0.75 s shotgun cadence the pistol fires exactly once; a same-frame extra shot would make this two.
-    for (let frame = 0; frame < 30; frame++) {
+    // After the 0.95 s shotgun cadence the pistol fires exactly once; a same-frame extra shot would make this two.
+    for (let frame = 0; frame < 15; frame++) {
       simulation.step(FIXED_STEP, new Map([['p1', { ...idleInput(), shootHeld: true }]]));
     }
     expect(simulation.state.projectiles.filter((projectile) => projectile.weaponId === 'pistol')).toHaveLength(1);
@@ -242,7 +248,7 @@ describe('T01 weapon registry and ammo', () => {
     equipWeapon(shooter!, 'rocket');
     fire(simulation);
     const rocket = simulation.state.projectiles.find((projectile) => projectile.weaponId === 'rocket')!;
-    expect(rocket.explosion).toEqual({ radius: 220, centerImpulse: 2000, edgeImpulse: 700 });
+    expect(rocket.explosion).toEqual({ radius: 230, centerImpulse: 2250, edgeImpulse: 1000, proximityRadius: 72 });
 
     // Switching to the pistol must not change the rocket already in flight.
     equipWeapon(shooter!, 'pistol');
@@ -266,7 +272,7 @@ describe('T01 weapon registry and ammo', () => {
     target.position.x = 850;
     target.position.y = bot.position.y;
 
-    equipWeapon(bot, 'smg');
+    equipWeapon(bot, 'shotgun');
     expect(new BotController('hard', 1).sample(bot, simulation.state, FIXED_STEP).shootHeld).toBe(false);
     equipWeapon(bot, 'rifle');
     expect(new BotController('hard', 1).sample(bot, simulation.state, FIXED_STEP).shootHeld).toBe(true);

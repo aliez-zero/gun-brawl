@@ -9,8 +9,9 @@ import type { CampaignProgress } from '../content/campaign';
 import { TRAINING_TASKS } from '../content/tutorial';
 import { normalizeMusic } from '../content/music';
 import type { MusicSettings } from '../content/music';
+import { normalizePistolId } from '../content/weapons';
 import type {
-  CharacterAppearance, GameMode, HumanSlot, MatchResult, TrainingTaskId,
+  CharacterAppearance, GameMode, HumanSlot, MatchResult, PistolId, TrainingTaskId,
 } from '../game/core/types';
 
 export const SAVE_VERSION = 2;
@@ -24,6 +25,7 @@ export interface SaveData {
   lastResultId: string | null;
   selectedMapId: string;
   appearances: Record<HumanSlot, CharacterAppearance>;
+  sidearms: Record<HumanSlot, PistolId>;
   bindings: KeyBindings;
   customMatch: CustomMatchSettings;
   trainingCompleted: TrainingTaskId[];
@@ -45,6 +47,7 @@ const defaults = (): SaveData => ({
   version: SAVE_VERSION, settings: { volume: 0.35, reducedMotion: false, music: normalizeMusic(null) },
   lastMode: 'duel-ai', stats: { completed: 0, p1Wins: 0, p2Wins: 0, draws: 0 }, lastResultId: null,
   selectedMapId: 'sky-citadel', appearances: { 1: presetAppearance('cowboy'), 2: presetAppearance('ronin') },
+  sidearms: { 1: 'pistol', 2: 'pistol' },
   bindings: cloneBindings(), customMatch: cloneCustomMatch(), trainingCompleted: [], trainingIntroSeen: false,
   campaign: defaultCampaignProgress(), recentResults: [],
 });
@@ -80,6 +83,9 @@ export class SaveStore {
       const appearances = record(parsed.appearances);
       this.data.appearances[1] = normalizeAppearance(appearances['1'], this.data.appearances[1]);
       this.data.appearances[2] = normalizeAppearance(appearances['2'], this.data.appearances[2]);
+      const sidearms = record(parsed.sidearms);
+      this.data.sidearms[1] = normalizePistolId(sidearms['1'], this.data.sidearms[1]);
+      this.data.sidearms[2] = normalizePistolId(sidearms['2'], this.data.sidearms[2]);
       this.data.bindings = normalizeBindings(parsed.bindings);
       this.data.customMatch = normalizeCustomMatch(parsed.customMatch);
       this.data.trainingIntroSeen = parsed.trainingIntroSeen === true;
@@ -150,6 +156,7 @@ export class SaveStore {
     this.data.lastResultId = fresh.lastResultId;
     this.data.selectedMapId = fresh.selectedMapId;
     this.data.appearances = fresh.appearances;
+    this.data.sidearms = fresh.sidearms;
     this.data.bindings = fresh.bindings;
     this.data.customMatch = fresh.customMatch;
     this.data.trainingCompleted = fresh.trainingCompleted;

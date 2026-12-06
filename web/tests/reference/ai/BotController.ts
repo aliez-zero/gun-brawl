@@ -141,7 +141,7 @@ export class BotController {
     const capacity = actor.weapon.definition.maxAmmo;
     const lowMagazine = magazine !== null && capacity !== null
       && magazine <= Math.max(1, Math.floor(capacity * 0.25))
-      && actor.weapon.reserveRemaining > 0 && actor.reloadRemaining <= 1e-8;
+      && (actor.weapon.definition.infiniteReserve || actor.weapon.reserveRemaining > 0) && actor.reloadRemaining <= 1e-8;
     this.held = {
       moveX,
       jumpPressed: recoveryJump || wantsHeight,

@@ -112,6 +112,16 @@ impl Content {
             .expect("content must define the baseline pistol")
     }
 
+    pub fn is_pistol(&self, id: &str) -> bool {
+        self.weapon(id).is_some_and(|weapon| {
+            weapon.id == "pistol" || weapon.family.as_deref() == Some("pistol")
+        })
+    }
+
+    pub fn pistol_id(&self, id: &str) -> Option<WeaponId> {
+        self.is_pistol(id).then(|| self.weapon_id(id)).flatten()
+    }
+
     /// Pool for a match: `None`/empty means no drops.
     pub fn drop_pool(&self, mode: gunbrawl_core::types::DropMode) -> Vec<DropPoolEntry> {
         match mode {
@@ -158,7 +168,7 @@ mod tests {
         assert_eq!(content.maps.len(), 4);
         assert!(content.weapons.len() >= 24);
         assert_eq!(content.default_drops.len(), 18);
-        assert_eq!(content.standard_drops.len(), 16);
+        assert_eq!(content.standard_drops.len(), 15);
         assert!(content.map("sky-citadel").is_some());
         assert!(content.map("training-deck").is_some());
     }

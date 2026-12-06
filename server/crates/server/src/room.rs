@@ -119,6 +119,7 @@ struct Slot {
     name: String,
     ready: bool,
     difficulty: u8,
+    sidearm: String,
 }
 
 impl Slot {
@@ -129,6 +130,7 @@ impl Slot {
             name: String::new(),
             ready: false,
             difficulty: 1,
+            sidearm: "pistol".into(),
         }
     }
 }
@@ -282,11 +284,13 @@ impl Room {
                 Control::Bot(difficulty) => Some(BotController::new(difficulty, seed)),
                 _ => None,
             });
+            let sidearm = self.content.pistol_id(&self.slots[slot].sidearm);
             actors.push(ActorConfig {
                 id: index as u8,
                 name: self.slots[slot].name.clone(),
                 color: 0xffffff,
                 control,
+                sidearm,
             });
             self.actor_slots.push(slot);
         }

@@ -5,7 +5,9 @@
 //! mutable state and can reuse buffers.
 
 use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT};
-use crate::math::{actor_rect, add_impulse, cos, hypot, segment_rect, sin};
+use crate::math::{
+    actor_rect, add_impulse, atan2, clamp, cos, hypot, segment_point_closest, segment_rect, sin,
+};
 use crate::types::{
     ActorState, ActorStatus, BattleEvent, ExplosionProfile, ExplosionRequest, ExplosionSource,
     InputTable, MapDef, MatchState, PlatformKind, Projectile, Vec2, WeaponDef, WeaponId,
@@ -19,7 +21,9 @@ pub fn has_ammo(actor: &ActorState) -> bool {
 pub fn can_reload(actor: &ActorState, definition: &WeaponDef) -> bool {
     match (definition.max_ammo, actor.weapon.ammo) {
         (Some(maximum), Some(magazine)) => {
-            magazine < maximum as i32 && actor.weapon.reserve > 0 && actor.reload_remaining <= 1e-8
+            magazine < maximum as i32
+                && (definition.infinite_reserve || actor.weapon.reserve > 0)
+                && actor.reload_remaining <= 1e-8
         }
         _ => false,
     }
@@ -30,6 +34,11 @@ pub fn finish_reload(actor: &mut ActorState, definition: &WeaponDef) {
         actor.reload_remaining = 0.0;
         return;
     };
+    if definition.infinite_reserve {
+        actor.weapon.ammo = Some(maximum as i32);
+        actor.reload_remaining = 0.0;
+        return;
+    }
     let missing = (maximum as i32 - magazine).max(0);
     let loaded = missing.min(actor.weapon.reserve);
     actor.weapon.ammo = Some(magazine + loaded);
@@ -41,6 +50,7 @@ pub fn start_reload(actor: &mut ActorState, definition: &WeaponDef) -> bool {
     if !can_reload(actor, definition) {
         return false;
     }
+    actor.spin_up_elapsed = 0.0;
     let time = definition.reload_time.unwrap_or(1.5);
     actor.reload_remaining = time.max(0.0);
     if actor.reload_remaining <= 1e-8 {
@@ -67,12 +77,14 @@ pub fn equip_weapon(actor: &mut ActorState, weapon: WeaponId, definition: &Weapo
         reserve: definition.reserve_ammo.unwrap_or(0) as i32,
     };
     actor.reload_remaining = 0.0;
+    actor.spin_up_elapsed = 0.0;
 }
 
 pub fn refill_weapon(actor: &mut ActorState, definition: &WeaponDef) {
     actor.weapon.ammo = definition.max_ammo.map(i32::from);
     actor.weapon.reserve = definition.reserve_ammo.unwrap_or(0) as i32;
     actor.reload_remaining = 0.0;
+    actor.spin_up_elapsed = 0.0;
 }
 
 pub fn revert_to_pistol(actor: &mut ActorState, pistol: WeaponId, definition: &WeaponDef) {
@@ -235,17 +247,20 @@ pub fn update_combat(
         ..
     } = state;
     let weapons = &config.weapons;
-    let pistol = config.pistol;
-    let pistol_interval = weapons[pistol as usize].interval;
+    let default_pistol = config.pistol;
 
     for (index, actor) in actors.iter_mut().enumerate() {
         actor.fire_cooldown = (actor.fire_cooldown - dt).max(0.0);
         if actor.status != ActorStatus::Alive {
+            actor.spin_up_elapsed = 0.0;
             continue;
         }
+        let sidearm = actor.config.sidearm.unwrap_or(default_pistol);
+        let sidearm_interval = weapons[sidearm as usize].interval;
         let definition = &weapons[actor.weapon.weapon as usize];
         tick_reload(actor, definition, dt);
         let Some(input) = inputs.get(index).copied().flatten() else {
+            actor.spin_up_elapsed = 0.0;
             continue;
         };
         if input.reload_pressed && start_reload(actor, definition) {
@@ -255,10 +270,22 @@ pub fn update_combat(
                 weapon: actor.weapon.weapon,
             });
         }
-        if !input.shoot_held || actor.fire_cooldown > 1e-8 || actor.reload_remaining > 1e-8 {
+        let spinning_weapon = definition.spin_up_time.filter(|time| *time > 1e-8);
+        if !input.shoot_held || actor.reload_remaining > 1e-8 || spinning_weapon.is_none() {
+            actor.spin_up_elapsed = 0.0;
+        }
+        if !input.shoot_held || actor.reload_remaining > 1e-8 {
+            continue;
+        }
+        let spin_up_before_shot = actor.spin_up_elapsed;
+        if let Some(spin_up) = spinning_weapon {
+            actor.spin_up_elapsed = (actor.spin_up_elapsed + dt).min(spin_up);
+        }
+        if actor.fire_cooldown > 1e-8 {
             continue;
         }
         if !has_ammo(actor) {
+            actor.spin_up_elapsed = 0.0;
             if start_reload(actor, definition) {
                 events.push(BattleEvent::ReloadStart {
                     actor: actor.config.id,
@@ -267,8 +294,8 @@ pub fn update_combat(
                 });
                 continue;
             }
-            revert_to_pistol(actor, pistol, &weapons[pistol as usize]);
-            actor.fire_cooldown = actor.fire_cooldown.max(pistol_interval);
+            revert_to_pistol(actor, sidearm, &weapons[sidearm as usize]);
+            actor.fire_cooldown = actor.fire_cooldown.max(sidearm_interval);
             continue;
         }
 
@@ -276,7 +303,13 @@ pub fn update_combat(
         let weapon = &weapons[weapon_id as usize];
         let ammo = actor.weapon.ammo;
         actor.protection_remaining = 0.0;
-        actor.fire_cooldown = weapon.interval;
+        let cadence = match weapon.spin_up_time {
+            Some(spin_up) if spin_up > 1e-8 && spin_up_before_shot + 1e-8 < spin_up => {
+                weapon.spin_up_interval.unwrap_or(weapon.interval)
+            }
+            _ => weapon.interval,
+        };
+        actor.fire_cooldown = cadence;
         let muzzle = weapon.muzzle;
         let position = Vec2 {
             x: actor.position.x + actor.facing as f64 * muzzle.x,
@@ -307,8 +340,11 @@ pub fn update_combat(
                     y: -weapon.knockback * 0.2,
                 },
                 distance_remaining: weapon.range,
+                max_range: weapon.range,
+                range_falloff_min: weapon.range_falloff_min,
                 explosion: weapon.explosion,
                 impulse_cap: weapon.impulse_cap,
+                homing: weapon.homing,
             });
             *next_projectile += 1;
         }
@@ -328,8 +364,9 @@ pub fn update_combat(
             actor.weapon.ammo = Some(remaining - 1);
             if actor.weapon.ammo == Some(0) {
                 let current = actor.weapon.weapon;
-                if actor.weapon.reserve > 0 {
-                    if start_reload(actor, &weapons[current as usize]) {
+                let current_def = &weapons[current as usize];
+                if current_def.infinite_reserve || actor.weapon.reserve > 0 {
+                    if start_reload(actor, current_def) {
                         events.push(BattleEvent::ReloadStart {
                             actor: actor.config.id,
                             position: actor.position,
@@ -337,14 +374,60 @@ pub fn update_combat(
                         });
                     }
                 } else {
-                    revert_to_pistol(actor, pistol, &weapons[pistol as usize]);
-                    actor.fire_cooldown = actor.fire_cooldown.max(pistol_interval);
+                    revert_to_pistol(actor, sidearm, &weapons[sidearm as usize]);
+                    actor.fire_cooldown = actor.fire_cooldown.max(sidearm_interval);
                 }
             }
         }
     }
 
     update_projectiles(config, actors, projectiles, *elapsed, dt, events);
+}
+
+fn steer_homing(projectile: &mut Projectile, actors: &[ActorState], dt: f64) {
+    let Some(homing) = projectile.homing else {
+        return;
+    };
+    let speed = hypot(projectile.velocity.x, projectile.velocity.y);
+    if speed <= 1e-8 || homing.turn_rate <= 0.0 || homing.acquire_radius <= 0.0 {
+        return;
+    }
+    let mut nearest: Option<(f64, Vec2)> = None;
+    for actor in actors {
+        if actor.status != ActorStatus::Alive || actor.config.id == projectile.owner {
+            continue;
+        }
+        let target = explosion_target(actor);
+        let dist = hypot(
+            target.x - projectile.position.x,
+            target.y - projectile.position.y,
+        );
+        if dist <= homing.acquire_radius && nearest.is_none_or(|(best, _)| dist < best) {
+            nearest = Some((dist, target));
+        }
+    }
+    let Some((_, target)) = nearest else {
+        return;
+    };
+    let desired = atan2(
+        target.y - projectile.position.y,
+        target.x - projectile.position.x,
+    );
+    let current = atan2(projectile.velocity.y, projectile.velocity.x);
+    let mut diff = desired - current;
+    while diff > std::f64::consts::PI {
+        diff -= 2.0 * std::f64::consts::PI;
+    }
+    while diff < -std::f64::consts::PI {
+        diff += 2.0 * std::f64::consts::PI;
+    }
+    let max_turn = homing.turn_rate * dt;
+    let next = current + clamp(diff, -max_turn, max_turn);
+    projectile.velocity = Vec2 {
+        x: cos(next) * speed,
+        y: sin(next) * speed,
+    };
+    projectile.direction = if projectile.velocity.x < 0.0 { -1 } else { 1 };
 }
 
 fn update_projectiles(
@@ -361,6 +444,7 @@ fn update_projectiles(
         let keep = {
             let projectile = &mut projectiles[read];
             projectile.previous = projectile.position;
+            steer_homing(projectile, actors, dt);
             let speed = hypot(projectile.velocity.x, projectile.velocity.y);
             if speed <= 1e-8 {
                 false
@@ -383,6 +467,10 @@ fn update_projectiles(
                         }
                     }
                 }
+                let proximity = projectile
+                    .explosion
+                    .and_then(|profile| profile.proximity_radius)
+                    .filter(|radius| *radius > 1e-8);
                 for (index, actor) in actors.iter().enumerate() {
                     if actor.status != ActorStatus::Alive || actor.config.id == projectile.owner {
                         continue;
@@ -390,6 +478,14 @@ fn update_projectiles(
                     if let Some(hit) = segment_rect(projectile.position, to, actor_rect(actor)) {
                         if hit < closest {
                             closest = hit;
+                            target = Some(index);
+                        }
+                    }
+                    if let Some(radius) = proximity {
+                        let (frac, dist) =
+                            segment_point_closest(projectile.position, to, explosion_target(actor));
+                        if dist <= radius && frac < closest {
+                            closest = frac;
                             target = Some(index);
                         }
                     }
@@ -406,17 +502,25 @@ fn update_projectiles(
                     } else if let Some(index) = target {
                         let target_actor = &mut actors[index];
                         if target_actor.protection_remaining <= 0.0 {
-                            let cap = projectile.impulse_cap.unwrap_or_else(|| {
-                                MOVEMENT
-                                    .max_impulse
-                                    .max(hypot(projectile.impulse.x, projectile.impulse.y))
-                            });
-                            add_impulse(
-                                target_actor,
-                                projectile.impulse.x,
-                                projectile.impulse.y,
-                                cap,
-                            );
+                            let falloff = match projectile.range_falloff_min {
+                                Some(min_scale) if projectile.max_range > 1e-8 => {
+                                    let traveled = clamp(
+                                        projectile.max_range - projectile.distance_remaining
+                                            + distance * closest,
+                                        0.0,
+                                        projectile.max_range,
+                                    );
+                                    let frac = clamp(traveled / projectile.max_range, 0.0, 1.0);
+                                    1.0 - (1.0 - clamp(min_scale, 0.1, 1.0)) * frac
+                                }
+                                _ => 1.0,
+                            };
+                            let ix = projectile.impulse.x * falloff;
+                            let iy = projectile.impulse.y * falloff;
+                            let cap = projectile
+                                .impulse_cap
+                                .unwrap_or_else(|| MOVEMENT.max_impulse.max(hypot(ix, iy)));
+                            add_impulse(target_actor, ix, iy, cap);
                             target_actor.last_hit = Some(crate::types::LastHit {
                                 by: projectile.owner,
                                 at: elapsed,

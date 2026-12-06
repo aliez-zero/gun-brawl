@@ -71,6 +71,12 @@ export class TrainingSystem {
       actor.protectionRemaining = 0;
       actor.fireCooldown = 0;
       actor.reloadRemaining = 0;
+      actor.spinUpElapsed = 0;
+      actor.weapon = {
+        definition: actor.weapon.definition,
+        ammoRemaining: actor.weapon.definition.maxAmmo,
+        reserveRemaining: actor.weapon.definition.reserveAmmo ?? 0,
+      };
       actor.bombCooldown = 0;
       actor.bombsRemaining = BOMB.perLife;
       actor.bombChain = 0;

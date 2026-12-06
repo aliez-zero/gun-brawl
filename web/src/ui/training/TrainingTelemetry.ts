@@ -1,0 +1,143 @@
+import type { MatchState, WeaponId } from '../../game/core/types';
+
+export interface TrainingTelemetrySnapshot {
+  weaponId: WeaponId;
+  hits: number;
+  ringouts: number;
+  lastPushPx: number;
+  bestPushPx: number;
+  activePushPx: number;
+}
+
+const IMPULSE_TRIGGER = 40;
+const IMPULSE_SETTLE = 25;
+
+/**
+ * 纯只读训练场击退测距器：监测训练假人受击后的实际水平推距，不修改任何核心模拟状态。
+ */
+export class TrainingTelemetry {
+  private weaponId: WeaponId = 'pistol';
+  private hits = 0;
+  private ringouts = 0;
+  private lastPushPx = 0;
+  private bestPushPx = 0;
+  private activePushPx = 0;
+  private tracking = false;
+  private originX = 0;
+  private lastHitAt: number | null = null;
+  private lastDummyStatus: 'alive' | 'respawning' | 'eliminated' = 'alive';
+  private lastDummyFalls = 0;
+
+  reset(weaponId?: WeaponId): void {
+    if (weaponId) this.weaponId = weaponId;
+    this.hits = 0;
+    this.lastPushPx = 0;
+    this.bestPushPx = 0;
+    this.activePushPx = 0;
+    this.tracking = false;
+    this.lastHitAt = null;
+  }
+
+  resetAll(weaponId?: WeaponId): void {
+    this.reset(weaponId);
+    this.ringouts = 0;
+    this.lastDummyFalls = 0;
+  }
+
+  observe(state: Readonly<MatchState>): TrainingTelemetrySnapshot {
+    const human = state.actors.find((actor) => actor.config.control === 'human');
+    const dummy = state.actors.find((actor) => actor.config.control === 'dummy');
+
+    if (human && human.weapon.definition.id !== this.weaponId) {
+      this.reset(human.weapon.definition.id);
+    }
+
+    if (dummy) {
+      // 假人出界计一次击出并结算当前追踪推距
+      if (dummy.stats.falls > this.lastDummyFalls) {
+        this.ringouts += dummy.stats.falls - this.lastDummyFalls;
+        this.lastDummyFalls = dummy.stats.falls;
+        if (this.tracking) {
+          this.commitPush();
+          this.tracking = false;
+        }
+      } else if (dummy.stats.falls < this.lastDummyFalls) {
+        // 训练重置导致 falls 归零
+        this.lastDummyFalls = dummy.stats.falls;
+        this.tracking = false;
+        this.activePushPx = 0;
+      }
+
+      if (dummy.status !== 'alive') {
+        if (this.lastDummyStatus === 'alive' && this.tracking) {
+          this.commitPush();
+          this.tracking = false;
+        }
+        this.lastDummyStatus = dummy.status;
+        return this.snapshot();
+      }
+
+      // 刚复活回来，不把复活瞬移算入推距
+      if (this.lastDummyStatus !== 'alive') {
+        this.tracking = false;
+        this.activePushPx = 0;
+        this.lastDummyStatus = 'alive';
+      }
+
+      const hitAt = dummy.lastHit?.at ?? null;
+      const impulseMag = Math.hypot(dummy.impulse.x, dummy.impulse.y);
+      const newHit = hitAt !== null && hitAt !== this.lastHitAt;
+
+      if (newHit) {
+        this.lastHitAt = hitAt;
+        this.hits += 1;
+        if (!this.tracking) {
+          this.tracking = true;
+          this.originX = dummy.position.x;
+          this.activePushPx = 0;
+        }
+      } else if (!this.tracking && impulseMag >= IMPULSE_TRIGGER) {
+        // 兼容未携带 lastHit.at 的网络快照：通过瞬时击退冲量起算
+        this.tracking = true;
+        this.originX = dummy.position.x;
+        this.activePushPx = 0;
+        this.hits += 1;
+      }
+
+      if (this.tracking) {
+        const delta = Math.abs(dummy.position.x - this.originX);
+        if (delta > this.activePushPx) {
+          this.activePushPx = delta;
+          if (delta > this.bestPushPx) this.bestPushPx = delta;
+        }
+        if (impulseMag < IMPULSE_SETTLE && Math.abs(dummy.verticalVelocity) < 40) {
+          this.commitPush();
+          this.tracking = false;
+        }
+      }
+    }
+
+    return this.snapshot();
+  }
+
+  snapshot(): TrainingTelemetrySnapshot {
+    return {
+      weaponId: this.weaponId,
+      hits: this.hits,
+      ringouts: this.ringouts,
+      lastPushPx: Math.round(this.lastPushPx),
+      bestPushPx: Math.round(this.bestPushPx),
+      activePushPx: Math.round(this.activePushPx),
+    };
+  }
+
+  private commitPush(): void {
+    if (this.activePushPx >= 8) {
+      this.lastPushPx = this.activePushPx;
+      if (this.activePushPx > this.bestPushPx) {
+        this.bestPushPx = this.activePushPx;
+      }
+    }
+    this.activePushPx = 0;
+  }
+}

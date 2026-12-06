@@ -1,9 +1,11 @@
 import { ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT } from '../../../src/game/core/constants';
 import { approach } from '../core/math';
+import { weaponMobility } from '../../../src/game/core/types';
 import type { ActorInput, ActorState, MapDefinition } from '../../../src/game/core/types';
 
 export function moveActor(actor: ActorState, input: ActorInput, map: MapDefinition, dt: number): void {
   if (actor.status !== 'alive') return;
+  const scale = weaponMobility(actor.weapon.definition);
   actor.previous = { ...actor.position };
   actor.jumpBuffer = input.jumpPressed ? MOVEMENT.inputBuffer : Math.max(0, actor.jumpBuffer - dt);
   actor.dropRemaining = Math.max(0, actor.dropRemaining - dt);
@@ -22,7 +24,7 @@ export function moveActor(actor: ActorState, input: ActorInput, map: MapDefiniti
     actor.position.y += 2;
   } else if (actor.jumpBuffer > 0 && (actor.groundedOn || actor.coyoteRemaining > 0 || actor.jumpsRemaining > 0)) {
     const groundJump = Boolean(actor.groundedOn) || actor.coyoteRemaining > 0;
-    actor.verticalVelocity = -(groundJump ? MOVEMENT.jump : MOVEMENT.airJump);
+    actor.verticalVelocity = -(groundJump ? MOVEMENT.jump * scale : MOVEMENT.airJump * scale);
     actor.impulse.y = 0;
     actor.jumpsRemaining = groundJump ? 1 : actor.jumpsRemaining - 1;
     actor.groundedOn = null;
@@ -32,13 +34,18 @@ export function moveActor(actor: ActorState, input: ActorInput, map: MapDefiniti
 
   if (input.moveX) actor.facing = input.moveX;
   actor.moveVelocity = approach(
-    actor.moveVelocity, input.moveX * MOVEMENT.speed,
-    (input.moveX ? MOVEMENT.acceleration : MOVEMENT.braking) * dt,
+    actor.moveVelocity, input.moveX * MOVEMENT.speed * scale,
+    (input.moveX ? MOVEMENT.acceleration * scale : MOVEMENT.braking * scale) * dt,
   );
   const decay = Math.pow(0.5, dt / MOVEMENT.impulseHalfLife);
   actor.impulse.x *= decay;
   actor.impulse.y *= decay;
-  actor.verticalVelocity += MOVEMENT.gravity * dt;
+  // Ascent scales gravity by scale^2 to keep apex height invariant; descent scales by 1/scale
+  // so heavier weapons feel heavier on the way down instead of floaty.
+  const gravity = actor.verticalVelocity < 0
+    ? MOVEMENT.gravity * scale * scale
+    : MOVEMENT.gravity / scale;
+  actor.verticalVelocity += gravity * dt;
   const old = { ...actor.position };
   actor.position.x += (actor.moveVelocity + actor.impulse.x) * dt;
 
