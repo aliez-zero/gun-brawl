@@ -134,6 +134,7 @@ pub fn router(state: AppState) -> Router {
         .route("/login", get(admin::login_page).post(admin::login_submit))
         .route("/logout", post(admin::logout))
         .route("/config", post(admin::save_config))
+        .route("/config/reset", post(admin::reset_config))
         .route("/rooms", get(admin::rooms_page))
         .route("/rooms/close", post(admin::close_room))
         .route("/weapons", get(admin::weapons_page));

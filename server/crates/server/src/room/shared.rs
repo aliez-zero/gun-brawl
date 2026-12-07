@@ -12,6 +12,11 @@ use super::{difficulty, Command, InputQueue, Room, Slot, MAX_SLOTS, RECONNECT_GR
 impl Room {
     /// Fill every empty slot with a bot at the admin-configured difficulty.
     fn fill_empty_slots_with_bots(&mut self) {
+        let sidearm = if self.content.is_pistol(&self.rules.ai_sidearm) {
+            self.rules.ai_sidearm.clone()
+        } else {
+            "pistol".into()
+        };
         for index in 0..MAX_SLOTS {
             if self.slots[index].kind == SLOT_EMPTY {
                 self.slots[index] = Slot {
@@ -20,7 +25,7 @@ impl Room {
                     name: format!("AI {}", index + 1),
                     ready: true,
                     difficulty: self.rules.bot_difficulty,
-                    sidearm: "pistol".into(),
+                    sidearm: sidearm.clone(),
                 };
             }
         }
@@ -132,13 +137,18 @@ impl Room {
                     return;
                 }
                 if kind == SLOT_BOT {
+                    let sidearm = if self.content.is_pistol(&self.rules.ai_sidearm) {
+                        self.rules.ai_sidearm.clone()
+                    } else {
+                        "pistol".into()
+                    };
                     self.slots[slot_index] = Slot {
                         kind: SLOT_BOT,
                         player: 0,
                         name: format!("AI {}", slot_index + 1),
                         ready: true,
                         difficulty,
-                        sidearm: "pistol".into(),
+                        sidearm,
                     };
                 } else if kind == SLOT_EMPTY && self.slots[slot_index].player != player {
                     self.slots[slot_index] = Slot::empty();

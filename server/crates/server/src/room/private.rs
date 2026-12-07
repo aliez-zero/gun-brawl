@@ -80,19 +80,68 @@ impl Room {
         &mut self,
         player: Player,
         sender: mpsc::UnboundedSender<Bytes>,
-        setup: PrivateMatch,
+        mut setup: PrivateMatch,
     ) -> Result<(), &'static str> {
-        let (mode, map) = validate(&self.content, &setup)?;
-        let mut controls = Vec::with_capacity(setup.actors.len());
+        let (mode, mut map) = validate(&self.content, &setup)?;
+        let apply_ai_overrides = self.rules.private_apply_overrides
+            && matches!(
+                mode,
+                GameMode::DuelAi | GameMode::Custom | GameMode::LocalDuel
+            );
+        if apply_ai_overrides {
+            if !self.rules.ai_map_override.is_empty() {
+                if let Some(forced_map) = self.content.map(&self.rules.ai_map_override) {
+                    if forced_map.spawns.len() >= setup.actors.len() {
+                        setup.map = forced_map.id.clone();
+                        map = forced_map.clone();
+                    }
+                }
+            }
+            if self.rules.ai_stocks_override > 0 {
+                setup.stocks = self.rules.ai_stocks_override;
+            }
+            if self.rules.ai_duration_override > 0 {
+                setup.duration = self.rules.ai_duration_override;
+            }
+            if self.rules.ai_drop_mode_override >= 0 {
+                setup.drop_mode = self.rules.ai_drop_mode_override as u8;
+            }
+        }
+        let forced_ai_diff = if apply_ai_overrides && self.rules.ai_difficulty_override >= 0 {
+            Some(self.rules.ai_difficulty_override as u8)
+        } else {
+            None
+        };
+        let forced_ai_sidearm =
+            if apply_ai_overrides && self.content.is_pistol(&self.rules.ai_sidearm) {
+                Some(self.rules.ai_sidearm.clone())
+            } else {
+                None
+            };
+        let mut controls = Vec::with_capacity(MAX_SLOTS);
+        let has_external = setup.actors.iter().any(|actor| actor.kind == 5);
         for (index, actor) in setup.actors.into_iter().enumerate() {
+            let eff_diff = if actor.kind == 3 {
+                forced_ai_diff.unwrap_or(actor.difficulty)
+            } else {
+                actor.difficulty
+            };
             let (kind, control) = match actor.kind {
                 1 | 2 => (SLOT_HUMAN, Control::Human(actor.kind)),
-                3 => (SLOT_BOT, Control::Bot(difficulty(actor.difficulty))),
+                3 => (SLOT_BOT, Control::Bot(difficulty(eff_diff))),
                 4 => (SLOT_DUMMY, Control::Dummy),
                 5 => (SLOT_EXTERNAL, Control::External),
                 _ => unreachable!("validated roster"),
             };
-            let sidearm = if actor.sidearm.is_empty() {
+            let sidearm = if actor.kind == 3 {
+                forced_ai_sidearm.clone().unwrap_or_else(|| {
+                    if actor.sidearm.is_empty() {
+                        "pistol".into()
+                    } else {
+                        actor.sidearm
+                    }
+                })
+            } else if actor.sidearm.is_empty() {
                 "pistol".into()
             } else {
                 actor.sidearm
@@ -102,10 +151,33 @@ impl Room {
                 player: if kind == SLOT_HUMAN { player.id } else { 0 },
                 name: actor.name,
                 ready: true,
-                difficulty: actor.difficulty,
+                difficulty: eff_diff,
                 sidearm,
             };
             controls.push((index, control));
+        }
+        // 可选：在人机对战 / 自定义人机房自动补足额外 AI 对手（最多至地图出生点数与 4 人上限）
+        if apply_ai_overrides
+            && !has_external
+            && matches!(mode, GameMode::DuelAi | GameMode::Custom)
+            && self.rules.ai_total_actors > controls.len() as u8
+        {
+            let target = usize::from(self.rules.ai_total_actors)
+                .min(map.spawns.len())
+                .min(MAX_SLOTS);
+            let bot_diff = forced_ai_diff.unwrap_or(self.rules.bot_difficulty);
+            let bot_sidearm = forced_ai_sidearm.unwrap_or_else(|| "pistol".into());
+            for index in controls.len()..target {
+                self.slots[index] = Slot {
+                    kind: SLOT_BOT,
+                    player: 0,
+                    name: format!("AI {}", index + 1),
+                    ready: true,
+                    difficulty: bot_diff,
+                    sidearm: bot_sidearm.clone(),
+                };
+                controls.push((index, Control::Bot(difficulty(bot_diff))));
+            }
         }
         self.private = true;
         self.seed = setup.seed;

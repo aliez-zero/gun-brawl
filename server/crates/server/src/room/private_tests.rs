@@ -598,3 +598,118 @@ fn gatling_300_900_ammo_survives_snapshot_and_hellfire_homes_on_target() {
         rocket.velocity.y
     );
 }
+
+#[test]
+fn admin_ai_room_overrides_and_combat_tuning_apply_to_duel_ai_only() {
+    use super::{RoomConfig, RoomRules};
+    use crate::lobby::RoomDirectory;
+    use crate::metrics::Metrics;
+    use gunbrawl_content::Content;
+    use std::sync::Arc;
+
+    let content = Arc::new(Content::parse().expect("content"));
+    let rules = RoomRules {
+        weapon_scale: 1.5,
+        fire_rate_scale: 2.0,
+        ammo_scale: 2.0,
+        countdown_seconds: 1,
+        drop_interval_seconds: 4.0,
+        max_active_drops: 5,
+        ultimate_drop_weight_scale: 0.0,
+        private_apply_overrides: true,
+        ai_stocks_override: 6,
+        ai_duration_override: 240,
+        ai_map_override: "neon-city".into(),
+        ai_drop_mode_override: 1,
+        ai_difficulty_override: 2,
+        ai_sidearm: "deagle".into(),
+        ai_total_actors: 4,
+        ..RoomRules::default()
+    };
+
+    let mut room = Room::new(
+        "private-ai-test".into(),
+        RoomConfig {
+            map: "sky-citadel".into(),
+            stocks: 3,
+            duration: 180,
+            drop_mode: 0,
+        },
+        content.clone(),
+        Arc::new(Metrics::default()),
+        None,
+        Arc::new(RoomDirectory::default()),
+        rules,
+    );
+    let (tx, _rx) = mpsc::unbounded_channel();
+    let duel = PrivateMatch {
+        mode: "duel-ai".into(),
+        map: "sky-citadel".into(),
+        stocks: 3,
+        duration: 180,
+        drop_mode: 0,
+        seed: 77,
+        actors: vec![
+            PrivateActor {
+                name: "P1".into(),
+                kind: 1,
+                difficulty: 1,
+                sidearm: "p1911".into(),
+            },
+            PrivateActor {
+                name: "AI 1".into(),
+                kind: 3,
+                difficulty: 0,
+                sidearm: "pistol".into(),
+            },
+        ],
+        training_completed: 0,
+        campaign_level: None,
+    };
+    room.start_private(
+        Player {
+            id: 1,
+            name: "P1".into(),
+        },
+        tx,
+        duel,
+    )
+    .expect("duel-ai room should start with admin overrides");
+
+    let sim = room.simulation.as_ref().expect("simulation");
+    assert_eq!(sim.state.config.map.id, "neon-city");
+    assert_eq!(sim.state.config.stocks, 6);
+    assert_eq!(sim.state.config.duration, 240.0);
+    assert_eq!(sim.state.config.countdown, 1.0);
+    assert_eq!(
+        sim.state.config.drop_mode,
+        gunbrawl_core::types::DropMode::Standard
+    );
+    // 1v1 人机房应被后台目标人数 4 自动补齐为 1 人类 + 3 AI，且 AI 统一为困难 + Deagle。
+    assert_eq!(sim.state.actors.len(), 4);
+    let deagle_id = content.weapon_id("deagle").unwrap();
+    let p1911_id = content.weapon_id("p1911").unwrap();
+    assert_eq!(sim.state.actors[0].weapon.weapon, p1911_id);
+    for bot in &sim.state.actors[1..] {
+        assert_eq!(
+            bot.config.control,
+            gunbrawl_core::types::Control::Bot(gunbrawl_core::types::Difficulty::Hard)
+        );
+        assert_eq!(bot.weapon.weapon, deagle_id);
+    }
+    // 校验战斗倍率：击退 1.5x（含爆炸）、射速 2x（间隔减半）、弹药 2x。
+    let base_rpg = &content.weapons[content.weapon_id("rpg7").unwrap() as usize];
+    let scaled_rpg = &sim.state.config.weapons[content.weapon_id("rpg7").unwrap() as usize];
+    assert!((scaled_rpg.knockback - base_rpg.knockback * 1.5).abs() < 1e-6);
+    assert!(
+        (scaled_rpg.explosion.unwrap().center_impulse
+            - base_rpg.explosion.unwrap().center_impulse * 1.5)
+            .abs()
+            < 1e-6
+    );
+    assert!((scaled_rpg.interval - base_rpg.interval / 2.0).abs() < 1e-6);
+    assert_eq!(
+        scaled_rpg.reserve_ammo,
+        Some(base_rpg.reserve_ammo.unwrap() * 2)
+    );
+}

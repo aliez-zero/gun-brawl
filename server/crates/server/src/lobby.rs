@@ -25,6 +25,7 @@ pub struct RoomHandle {
 #[derive(Default)]
 pub struct RoomDirectory {
     rooms: Mutex<HashMap<String, RoomView>>,
+    private_rooms: Mutex<HashMap<String, RoomView>>,
 }
 
 impl RoomDirectory {
@@ -42,6 +43,25 @@ impl RoomDirectory {
 
     pub fn list(&self) -> Vec<RoomView> {
         self.rooms
+            .lock()
+            .map(|rooms| rooms.values().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn upsert_private(&self, view: RoomView) {
+        if let Ok(mut rooms) = self.private_rooms.lock() {
+            rooms.insert(view.code.clone(), view);
+        }
+    }
+
+    pub fn remove_private(&self, code: &str) {
+        if let Ok(mut rooms) = self.private_rooms.lock() {
+            rooms.remove(code);
+        }
+    }
+
+    pub fn list_private(&self) -> Vec<RoomView> {
+        self.private_rooms
             .lock()
             .map(|rooms| rooms.values().cloned().collect())
             .unwrap_or_default()
@@ -130,7 +150,13 @@ impl Lobby {
         player: Player,
         sender: mpsc::UnboundedSender<Bytes>,
         setup: PrivateMatch,
+        rules: RoomRules,
     ) -> Result<mpsc::Sender<Command>, &'static str> {
+        let code = format!(
+            "private-{}-{}",
+            player.id,
+            self.code_counter.fetch_add(1, Ordering::Relaxed)
+        );
         let config = RoomConfig {
             map: setup.map.clone(),
             stocks: setup.stocks,
@@ -138,21 +164,31 @@ impl Lobby {
             drop_mode: setup.drop_mode,
         };
         let mut room = Room::new(
-            format!("private-{}", player.id),
+            code.clone(),
             config,
             self.content.clone(),
             self.metrics.clone(),
             None,
             self.directory.clone(),
-            RoomRules::default(),
+            rules,
         );
         room.start_private(player, sender, setup)?;
         let (tx, rx) = mpsc::channel(64);
+        if let Ok(mut rooms) = self.rooms.lock() {
+            rooms.insert(code.clone(), RoomHandle { tx: tx.clone() });
+        }
+        let registry = Arc::clone(&self.rooms);
+        let directory = Arc::clone(&self.directory);
+        let closing = code;
         let metrics = self.metrics.clone();
         Metrics::incr(&metrics.rooms_created);
         Metrics::incr(&metrics.private_rooms);
         tokio::spawn(async move {
             run_room(room, rx).await;
+            directory.remove_private(&closing);
+            if let Ok(mut rooms) = registry.lock() {
+                rooms.remove(&closing);
+            }
             Metrics::decr(&metrics.private_rooms);
         });
         Ok(tx)
@@ -164,6 +200,9 @@ impl Lobby {
     }
 
     pub fn join(&self, code: &str, player: Player, sender: mpsc::UnboundedSender<Bytes>) -> bool {
+        if code.starts_with("private-") {
+            return false;
+        }
         let sender_handle = {
             let rooms = match self.rooms.lock() {
                 Ok(rooms) => rooms,
@@ -192,6 +231,9 @@ impl Lobby {
     }
 
     pub fn exists(&self, code: &str) -> bool {
+        if code.starts_with("private-") {
+            return false;
+        }
         self.rooms
             .lock()
             .map(|rooms| rooms.contains_key(code))

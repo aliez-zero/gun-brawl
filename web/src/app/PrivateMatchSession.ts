@@ -1,6 +1,7 @@
 import { closeDeepSeekSession, type DeepSeekSession } from '../adapters/ai/DeepSeekClient';
 import type { MatchConfig, MatchResult, WeaponId } from '../game/core/types';
 import { NetClient, type NetLatency } from '../net/NetClient';
+import { reconcilePrivateConfig } from '../net/matchSetup';
 import { NetMatchSource } from '../net/NetMatchSource';
 import type { Predictor } from '../net/Predictor';
 import { PHASE_COUNTDOWN, PHASE_PLAYING, type RoomView } from '../net/protocol';
@@ -71,7 +72,8 @@ export class PrivateMatchSession {
   private enter(room: RoomView): void {
     if (this.closed || this.source || (room.phase !== PHASE_COUNTDOWN && room.phase !== PHASE_PLAYING)) return;
     try {
-      this.source = new NetMatchSource(this.client, room, this.callbacks.predictor(), this.config);
+      const effectiveConfig = reconcilePrivateConfig(this.config, room);
+      this.source = new NetMatchSource(this.client, room, this.callbacks.predictor(), effectiveConfig);
       if (this.options.trainingWeapon) this.source.selectTrainingWeapon(this.options.trainingWeapon);
     } catch (error) {
       this.fail(error instanceof Error ? error.message : '无法载入服务器对局');

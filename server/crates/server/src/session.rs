@@ -11,7 +11,7 @@ use tokio::sync::mpsc;
 use tracing::{info, warn};
 
 use crate::metrics::Metrics;
-use crate::room::{Command as RoomCommand, Player, RoomConfig, RoomRules};
+use crate::room::{Command as RoomCommand, Player, RoomConfig};
 use crate::{AppState, Identity};
 
 pub(super) async fn ws_handler(
@@ -116,13 +116,21 @@ async fn handle_socket(mut socket: WebSocket, state: AppState) {
         }
     }
 
-    if let Some(JoinedRoom::Shared(code)) = session.room.take() {
-        let _ = state.lobby.send(
-            &code,
-            RoomCommand::Disconnect {
+    match session.room.take() {
+        Some(JoinedRoom::Shared(code)) => {
+            let _ = state.lobby.send(
+                &code,
+                RoomCommand::Disconnect {
+                    player: session.player_id,
+                },
+            );
+        }
+        Some(JoinedRoom::Private(tx)) => {
+            let _ = tx.try_send(RoomCommand::Disconnect {
                 player: session.player_id,
-            },
-        );
+            });
+        }
+        None => {}
     }
     if counted_player {
         Metrics::decr(&state.metrics.players);
@@ -206,9 +214,10 @@ async fn handle_message(
             );
         }
         C2S::StartPrivate { setup } => {
+            let rules = state.settings().room_rules();
             match state
                 .lobby
-                .start_private(session.player(), out_tx.clone(), setup)
+                .start_private(session.player(), out_tx.clone(), setup, rules)
             {
                 Ok(tx) => session.room = Some(JoinedRoom::Private(tx)),
                 Err(message) => send(
@@ -270,11 +279,7 @@ async fn handle_message(
             // Admin rules win over the lobby form: that is what "后台配置" means here.
             let settings = state.settings();
             settings.apply(&mut config);
-            let rules = RoomRules {
-                weapon_scale: settings.knockback_scale,
-                bot_fill: settings.bot_fill,
-                bot_difficulty: settings.bot_difficulty,
-            };
+            let rules = settings.room_rules();
             let Some(code) = state.lobby.create(config, rules) else {
                 send(
                     out_tx,

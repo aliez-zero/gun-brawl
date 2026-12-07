@@ -13,7 +13,7 @@ use argon2::Argon2;
 use axum::extract::{Form, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
-use gunbrawl_proto::{SLOT_BOT, SLOT_EMPTY};
+use gunbrawl_proto::{SLOT_BOT, SLOT_DUMMY, SLOT_EMPTY, SLOT_EXTERNAL};
 use rand_core::OsRng;
 use serde::Deserialize;
 use sqlx::SqlitePool;
@@ -662,24 +662,19 @@ fn attach_cookie(mut response: Response, cookie: Option<String>) -> Response {
     response
 }
 
-pub async fn dashboard(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let auth = match require_page_user(&state, &headers) {
-        Ok(auth) => auth,
-        Err(response) => return response,
-    };
-    let settings = state
-        .settings
-        .read()
-        .map(|settings| settings.clone())
-        .unwrap_or_default();
-    let rooms = state.directory.list();
+#[derive(Default, Deserialize)]
+pub struct DashboardQuery {
+    #[serde(default)]
+    saved: Option<String>,
+    #[serde(default)]
+    reset: Option<String>,
+}
 
-    let maps = state
-        .content
-        .maps
-        .iter()
+fn map_options(maps: &[gunbrawl_core::types::MapDef], selected_id: &str) -> String {
+    maps.iter()
+        .filter(|map| map.id != "training-deck")
         .map(|map| {
-            let selected = if settings.map_override == map.id {
+            let selected = if selected_id == map.id {
                 " selected"
             } else {
                 ""
@@ -691,105 +686,309 @@ pub async fn dashboard(State(state): State<AppState>, headers: HeaderMap) -> Res
                 esc(&map.name)
             )
         })
-        .collect::<String>();
+        .collect()
+}
 
-    let drop_options = [
-        (-1i16, "保持房间设置"),
-        (0, "全部武器"),
-        (1, "标准掉落"),
-        (2, "不掉落"),
-    ]
-    .iter()
-    .map(|(value, label)| {
-        let selected = if settings.drop_mode_override == *value {
-            " selected"
-        } else {
-            ""
-        };
-        format!(r#"<option value="{value}"{selected}>{label}</option>"#)
-    })
-    .collect::<String>();
-
-    let difficulty_options = [("0", "简单"), ("1", "普通"), ("2", "困难")]
+fn select_i16_options(choices: &[(i16, &str)], current: i16) -> String {
+    choices
         .iter()
         .map(|(value, label)| {
-            let selected = if settings.bot_difficulty.to_string() == *value {
-                " selected"
-            } else {
-                ""
-            };
+            let selected = if current == *value { " selected" } else { "" };
             format!(r#"<option value="{value}"{selected}>{label}</option>"#)
         })
-        .collect::<String>();
+        .collect()
+}
+
+fn select_str_options(choices: &[(&str, &str)], current: &str) -> String {
+    choices
+        .iter()
+        .map(|(value, label)| {
+            let selected = if current == *value { " selected" } else { "" };
+            format!(r#"<option value="{value}"{selected}>{label}</option>"#)
+        })
+        .collect()
+}
+
+pub async fn dashboard(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<DashboardQuery>,
+) -> Response {
+    let auth = match require_page_user(&state, &headers) {
+        Ok(auth) => auth,
+        Err(response) => return response,
+    };
+    let settings = state
+        .settings
+        .read()
+        .map(|settings| settings.clone())
+        .unwrap_or_default();
+    let shared_rooms = state.directory.list().len();
+    let private_rooms = state.directory.list_private().len();
+    let total_rooms = shared_rooms + private_rooms;
+
+    let drop_choices = [
+        (-1i16, "保持房间/玩家设置"),
+        (0, "全部武器（含终极）"),
+        (1, "仅标准武器"),
+        (2, "关闭空投"),
+    ];
+    let public_maps = map_options(&state.content.maps, &settings.map_override);
+    let ai_maps = map_options(&state.content.maps, &settings.ai_map_override);
+    let public_drops = select_i16_options(&drop_choices, settings.drop_mode_override);
+    let ai_drops = select_i16_options(&drop_choices, settings.ai_drop_mode_override);
+    let public_difficulty = select_str_options(
+        &[("0", "简单"), ("1", "普通"), ("2", "困难")],
+        &settings.bot_difficulty.to_string(),
+    );
+    let ai_difficulty = select_i16_options(
+        &[(-1, "保持前端选择"), (0, "简单"), (1, "普通"), (2, "困难")],
+        i16::from(settings.ai_difficulty_override),
+    );
+    let ai_sidearms = select_str_options(
+        &[
+            ("", "默认（基础手枪）"),
+            ("p1911", "P1911（下品 · 轻快）"),
+            ("pistol", "基础手枪（中品 · 均衡）"),
+            ("deagle", "Deagle（上品 · 重手炮）"),
+        ],
+        &settings.ai_sidearm,
+    );
+    let ai_totals = select_str_options(
+        &[
+            ("0", "保持原人数（默认 1v1）"),
+            ("2", "2 人（1v1）"),
+            ("3", "3 人（1v2 混战）"),
+            ("4", "4 人（1v3 混战）"),
+        ],
+        &settings.ai_total_actors.to_string(),
+    );
+
+    let banner = if query.saved.is_some() {
+        r#"<div class="card" style="border-color:#5f8c42;color:#c9f298">配置已保存并持久化，对所有新开人机房与联机房立即生效。</div>"#
+    } else if query.reset.is_some() {
+        r#"<div class="card" style="border-color:#5f8c42;color:#c9f298">所有后台配置已恢复出厂默认值。</div>"#
+    } else {
+        ""
+    };
 
     let body = format!(
         r#"<h1>游戏配置</h1>
-<p class="hint">这里的值会立即作用于<strong>新创建的房间</strong>；填 0 / 留空表示不覆盖房间里的选择。</p>
+<p class="hint">配置立即作用于<strong>新创建的人机房间与联机房间</strong>；覆盖项填 0 或选「保持」表示沿用玩家端选择。训练场与战役关卡保留固定地图与结构。</p>
+{banner}
 
-<div class="card">
 <form method="post" action="/admin/config">
-  <div class="row">
-    <div>
-      <label for="stocks">生命数覆盖（0 = 不覆盖）</label>
-      <input id="stocks" name="stocks_override" type="number" min="0" max="9" value="{stocks}">
+  <h2>人机房间参数（人机对战 / 自定义人机 / 本地对战）</h2>
+  <div class="card">
+    <label style="display:flex;gap:8px;align-items:center;margin:0 0 14px;text-transform:none;letter-spacing:0">
+      <input type="checkbox" name="private_apply_overrides" value="1" style="width:auto"{private_apply}>
+      启用后台覆盖人机与私密房间规则
+    </label>
+    <div class="row">
+      <div>
+        <label for="ai_stocks">人机房生命数（0 = 不覆盖）</label>
+        <input id="ai_stocks" name="ai_stocks_override" type="number" min="0" max="9" value="{ai_stocks}">
+      </div>
+      <div>
+        <label for="ai_duration">人机房时长，秒（0 = 不覆盖）</label>
+        <input id="ai_duration" name="ai_duration_override" type="number" min="0" max="900" value="{ai_duration}">
+      </div>
+      <div>
+        <label for="ai_difficulty">人机 AI 难度覆盖</label>
+        <select id="ai_difficulty" name="ai_difficulty_override">{ai_difficulty}</select>
+      </div>
     </div>
-    <div>
-      <label for="duration">时长覆盖，秒（0 = 不覆盖）</label>
-      <input id="duration" name="duration_override" type="number" min="0" max="900" value="{duration}">
+    <div class="row">
+      <div>
+        <label for="ai_map">人机房强制地图</label>
+        <select id="ai_map" name="ai_map_override">
+          <option value=""{ai_map_none}>保持玩家选择</option>
+          {ai_maps}
+        </select>
+      </div>
+      <div>
+        <label for="ai_drop">人机房空投模式</label>
+        <select id="ai_drop" name="ai_drop_mode_override">{ai_drops}</select>
+      </div>
+      <div>
+        <label for="ai_total">人机房目标人数（自动补 AI）</label>
+        <select id="ai_total" name="ai_total_actors">{ai_totals}</select>
+      </div>
     </div>
-    <div>
-      <label for="knockback">击退倍率（0.3 – 3.0）</label>
-      <input id="knockback" name="knockback_scale" type="number" step="0.05" min="0.3" max="3" value="{knockback}">
+    <div class="row">
+      <div>
+        <label for="ai_sidearm">AI 随身手枪（人机房 &amp; 联机补位 AI 共用）</label>
+        <select id="ai_sidearm" name="ai_sidearm">{ai_sidearms}</select>
+      </div>
+      <div></div>
+      <div></div>
     </div>
   </div>
-  <div class="row">
-    <div>
-      <label for="map">强制地图（保持 = 不覆盖）</label>
-      <select id="map" name="map_override">
-        <option value=""{map_none}>保持房间设置</option>
-        {maps}
-      </select>
+
+  <h2>联机房间参数（房间码公开联机）</h2>
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="stocks">联机生命数覆盖（0 = 不覆盖）</label>
+        <input id="stocks" name="stocks_override" type="number" min="0" max="9" value="{stocks}">
+      </div>
+      <div>
+        <label for="duration">联机时长覆盖，秒（0 = 不覆盖）</label>
+        <input id="duration" name="duration_override" type="number" min="0" max="900" value="{duration}">
+      </div>
+      <div>
+        <label for="difficulty">联机补位 AI 难度</label>
+        <select id="difficulty" name="bot_difficulty">{public_difficulty}</select>
+      </div>
     </div>
-    <div>
-      <label for="drop">掉落模式</label>
-      <select id="drop" name="drop_mode_override">{drop_options}</select>
-    </div>
-    <div>
-      <label for="difficulty">补位 AI 难度</label>
-      <select id="difficulty" name="bot_difficulty">{difficulty_options}</select>
+    <div class="row">
+      <div>
+        <label for="map">联机强制地图</label>
+        <select id="map" name="map_override">
+          <option value=""{map_none}>保持房间设置</option>
+          {public_maps}
+        </select>
+      </div>
+      <div>
+        <label for="drop">联机掉落模式</label>
+        <select id="drop" name="drop_mode_override">{public_drops}</select>
+      </div>
+      <div style="display:flex;align-items:flex-end;padding-bottom:6px">
+        <label style="display:flex;gap:8px;align-items:center;margin:0;text-transform:none;letter-spacing:0">
+          <input type="checkbox" name="bot_fill" value="1" style="width:auto"{bot_fill}>
+          联机开局用 AI 填满空位
+        </label>
+      </div>
     </div>
   </div>
-  <label style="display:flex;gap:8px;align-items:center;margin-top:16px;text-transform:none;letter-spacing:0">
-    <input type="checkbox" name="bot_fill" value="1" style="width:auto"{bot_fill}>
-    开局时用 AI 填满空位
-  </label>
-  <button>保存配置</button>
+
+  <h2>全局战斗与空投调优（联机 + 人机通用）</h2>
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="knockback">击退倍率（0.3 – 3.0×，含爆炸）</label>
+        <input id="knockback" name="knockback_scale" type="number" step="0.05" min="0.3" max="3" value="{knockback}">
+      </div>
+      <div>
+        <label for="fire_rate">射速倍率（0.5 – 2.5×）</label>
+        <input id="fire_rate" name="fire_rate_scale" type="number" step="0.05" min="0.5" max="2.5" value="{fire_rate}">
+      </div>
+      <div>
+        <label for="ammo">弹药容量倍率（0.5 – 3.0×）</label>
+        <input id="ammo" name="ammo_scale" type="number" step="0.1" min="0.5" max="3" value="{ammo}">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="countdown">开局倒计时，秒（0 – 5）</label>
+        <input id="countdown" name="countdown_seconds" type="number" min="0" max="5" value="{countdown}">
+      </div>
+      <div>
+        <label for="drop_interval">空投刷新间隔，秒（2 – 30）</label>
+        <input id="drop_interval" name="drop_interval_seconds" type="number" step="0.5" min="2" max="30" value="{drop_interval}">
+      </div>
+      <div>
+        <label for="max_drops">场上最大同时空投数（1 – 6）</label>
+        <input id="max_drops" name="max_active_drops" type="number" min="1" max="6" value="{max_drops}">
+      </div>
+    </div>
+    <div class="row">
+      <div>
+        <label for="ult_weight">终极武器空投权重倍率（0 = 禁用，最高 5×）</label>
+        <input id="ult_weight" name="ultimate_drop_weight_scale" type="number" step="0.25" min="0" max="5" value="{ult_weight}">
+      </div>
+      <div></div>
+      <div></div>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;margin-top:16px">
+      <button type="submit">保存全部配置</button>
+    </div>
+  </div>
 </form>
-</div>
+
+<form method="post" action="/admin/config/reset" style="margin-bottom:16px">
+  <button type="submit" class="ghost">恢复全部出厂默认配置</button>
+</form>
 
 <h2>当前状态</h2>
 <div class="card">
   <table>
-    <tr><th>房间数</th><td>{room_count}</td></tr>
-    <tr><th>击退倍率</th><td>{knockback}×（作用于新开对局的所有武器）</td></tr>
+    <tr><th>活跃房间</th><td>联机房 {shared_rooms} · 人机 / 私密房 {private_rooms}（共 {room_count}）</td></tr>
+    <tr><th>战斗倍率</th><td>击退 {knockback}× · 射速 {fire_rate}× · 弹药 {ammo}× · 倒计时 {countdown}s</td></tr>
+    <tr><th>空投节拍</th><td>每 {drop_interval}s 刷新 · 同场上限 {max_drops} · 终极权重 {ult_weight}×</td></tr>
+    <tr><th>人机覆盖</th><td>{ai_summary}</td></tr>
     <tr><th>客户端证书自动登录</th><td>{mtls_status}</td></tr>
     <tr><th>凭据文件</th><td class="mono">{credentials}</td></tr>
   </table>
   <p class="hint">首次启动时生成的管理员账号密码写在该文件里，权限 600。</p>
 </div>"#,
+        banner = banner,
+        private_apply = if settings.private_apply_overrides {
+            " checked"
+        } else {
+            ""
+        },
+        ai_stocks = settings.ai_stocks_override,
+        ai_duration = settings.ai_duration_override,
+        ai_difficulty = ai_difficulty,
+        ai_maps = ai_maps,
+        ai_map_none = if settings.ai_map_override.is_empty() {
+            " selected"
+        } else {
+            ""
+        },
+        ai_drops = ai_drops,
+        ai_totals = ai_totals,
+        ai_sidearms = ai_sidearms,
         stocks = settings.stocks_override,
         duration = settings.duration_override,
-        knockback = format!("{:.2}", settings.knockback_scale),
-        maps = maps,
+        public_difficulty = public_difficulty,
+        public_maps = public_maps,
         map_none = if settings.map_override.is_empty() {
             " selected"
         } else {
             ""
         },
-        drop_options = drop_options,
-        difficulty_options = difficulty_options,
+        public_drops = public_drops,
         bot_fill = if settings.bot_fill { " checked" } else { "" },
-        room_count = rooms.len(),
+        knockback = format!("{:.2}", settings.knockback_scale),
+        fire_rate = format!("{:.2}", settings.fire_rate_scale),
+        ammo = format!("{:.2}", settings.ammo_scale),
+        countdown = settings.countdown_seconds,
+        drop_interval = format!("{:.1}", settings.drop_interval_seconds),
+        max_drops = settings.max_active_drops,
+        ult_weight = format!("{:.2}", settings.ultimate_drop_weight_scale),
+        shared_rooms = shared_rooms,
+        private_rooms = private_rooms,
+        room_count = total_rooms,
+        ai_summary = if settings.private_apply_overrides {
+            format!(
+                "已启用（生命 {} · 时长 {} · 难度 {} · 目标人数 {}）",
+                if settings.ai_stocks_override == 0 {
+                    "默认".to_string()
+                } else {
+                    format!("{}命", settings.ai_stocks_override)
+                },
+                if settings.ai_duration_override == 0 {
+                    "默认".to_string()
+                } else {
+                    format!("{}s", settings.ai_duration_override)
+                },
+                match settings.ai_difficulty_override {
+                    0 => "简单",
+                    1 => "普通",
+                    2 => "困难",
+                    _ => "默认",
+                },
+                if settings.ai_total_actors == 0 {
+                    "默认".to_string()
+                } else {
+                    format!("{}人", settings.ai_total_actors)
+                },
+            )
+        } else {
+            "已关闭（仅生效于联机公开房）".to_string()
+        },
         mtls_status = match state.admin.mtls_config() {
             Some(config) => format!(
                 r#"<span class="ok">已启用</span>（已绑定 {} 张客户端证书指纹）"#,
@@ -800,14 +999,8 @@ pub async fn dashboard(State(state): State<AppState>, headers: HeaderMap) -> Res
         credentials = esc(&state.admin.credentials_path.display().to_string()),
     );
 
-    let notice = "";
     attach_cookie(
-        Html(shell(
-            "游戏配置",
-            Some(&auth.username),
-            &body.replace("{notice}", notice),
-        ))
-        .into_response(),
+        Html(shell("游戏配置", Some(&auth.username), &body)).into_response(),
         auth.set_cookie,
     )
 }
@@ -823,6 +1016,36 @@ pub struct ConfigForm {
     bot_difficulty: u8,
     #[serde(default)]
     bot_fill: Option<String>,
+
+    // 以下人机房与全局调优字段全部带 Option 默认，兼容旧客户端/测试仅提交基础字段。
+    #[serde(default)]
+    private_apply_overrides: Option<String>,
+    #[serde(default)]
+    ai_stocks_override: Option<u8>,
+    #[serde(default)]
+    ai_duration_override: Option<u16>,
+    #[serde(default)]
+    ai_map_override: Option<String>,
+    #[serde(default)]
+    ai_drop_mode_override: Option<i16>,
+    #[serde(default)]
+    ai_difficulty_override: Option<i8>,
+    #[serde(default)]
+    ai_sidearm: Option<String>,
+    #[serde(default)]
+    ai_total_actors: Option<u8>,
+    #[serde(default)]
+    fire_rate_scale: Option<f32>,
+    #[serde(default)]
+    ammo_scale: Option<f32>,
+    #[serde(default)]
+    countdown_seconds: Option<u8>,
+    #[serde(default)]
+    drop_interval_seconds: Option<f32>,
+    #[serde(default)]
+    max_active_drops: Option<u8>,
+    #[serde(default)]
+    ultimate_drop_weight_scale: Option<f32>,
 }
 
 pub async fn save_config(
@@ -833,6 +1056,13 @@ pub async fn save_config(
     if require_user(&state, &headers).is_err() {
         return (StatusCode::SEE_OTHER, [(header::LOCATION, "/admin/login")]).into_response();
     }
+    let current = state.settings();
+    // 只有表单确实包含新版人机区域字段时才依据 checkbox 开关更新 private_apply_overrides；
+    // 旧表单（仅 POST 7 个基础字段）保持原有开关不变。
+    let has_ai_fields = form.ai_stocks_override.is_some()
+        || form.ai_duration_override.is_some()
+        || form.ai_difficulty_override.is_some()
+        || form.private_apply_overrides.is_some();
     let settings = GameSettings {
         stocks_override: form.stocks_override,
         duration_override: form.duration_override,
@@ -840,20 +1070,77 @@ pub async fn save_config(
         drop_mode_override: form.drop_mode_override,
         bot_fill: form.bot_fill.is_some(),
         bot_difficulty: form.bot_difficulty,
+
+        private_apply_overrides: if has_ai_fields {
+            form.private_apply_overrides.is_some()
+        } else {
+            current.private_apply_overrides
+        },
+        ai_stocks_override: form
+            .ai_stocks_override
+            .unwrap_or(current.ai_stocks_override),
+        ai_duration_override: form
+            .ai_duration_override
+            .unwrap_or(current.ai_duration_override),
+        ai_map_override: form.ai_map_override.unwrap_or(current.ai_map_override),
+        ai_drop_mode_override: form
+            .ai_drop_mode_override
+            .unwrap_or(current.ai_drop_mode_override),
+        ai_difficulty_override: form
+            .ai_difficulty_override
+            .unwrap_or(current.ai_difficulty_override),
+        ai_sidearm: form.ai_sidearm.unwrap_or(current.ai_sidearm),
+        ai_total_actors: form.ai_total_actors.unwrap_or(current.ai_total_actors),
+
         knockback_scale: form.knockback_scale,
+        fire_rate_scale: form.fire_rate_scale.unwrap_or(current.fire_rate_scale),
+        ammo_scale: form.ammo_scale.unwrap_or(current.ammo_scale),
+        countdown_seconds: form.countdown_seconds.unwrap_or(current.countdown_seconds),
+        drop_interval_seconds: form
+            .drop_interval_seconds
+            .unwrap_or(current.drop_interval_seconds),
+        max_active_drops: form.max_active_drops.unwrap_or(current.max_active_drops),
+        ultimate_drop_weight_scale: form
+            .ultimate_drop_weight_scale
+            .unwrap_or(current.ultimate_drop_weight_scale),
     }
     .sanitize();
 
     let pool = state.persist.pool();
     let persisted = settings::save(pool.as_ref(), &settings).await;
-    if let Ok(mut current) = state.settings.write() {
-        *current = settings.clone();
+    if let Ok(mut guard) = state.settings.write() {
+        *guard = settings.clone();
     }
     match persisted {
         Ok(()) => info!("game settings updated from the admin console"),
         Err(error) => warn!(%error, "game settings kept in memory only"),
     }
-    (StatusCode::SEE_OTHER, [(header::LOCATION, "/admin")]).into_response()
+    (
+        StatusCode::SEE_OTHER,
+        [(header::LOCATION, "/admin?saved=1")],
+    )
+        .into_response()
+}
+
+pub async fn reset_config(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if require_user(&state, &headers).is_err() {
+        return (StatusCode::SEE_OTHER, [(header::LOCATION, "/admin/login")]).into_response();
+    }
+    let defaults = GameSettings::default();
+    let pool = state.persist.pool();
+    let persisted = settings::save(pool.as_ref(), &defaults).await;
+    if let Ok(mut guard) = state.settings.write() {
+        *guard = defaults.clone();
+    }
+    match persisted {
+        Ok(()) => info!("game settings reset to defaults from the admin console"),
+        Err(error) => warn!(%error, "reset game settings kept in memory only"),
+    }
+    (
+        StatusCode::SEE_OTHER,
+        [(header::LOCATION, "/admin?reset=1")],
+    )
+        .into_response()
 }
 
 pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Response {
@@ -862,14 +1149,30 @@ pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Re
         Err(response) => return response,
     };
     let mut rooms = state.directory.list();
+    rooms.extend(state.directory.list_private());
     rooms.sort_by(|left, right| left.code.cmp(&right.code));
 
     let rows = if rooms.is_empty() {
-        r#"<tr><td colspan="5" class="hint">当前没有房间</td></tr>"#.to_string()
+        r#"<tr><td colspan="7" class="hint">当前没有活跃房间</td></tr>"#.to_string()
     } else {
         rooms
             .iter()
             .map(|room| {
+                let is_private = room.code.starts_with("private-");
+                let has_dummy = room.slots.iter().any(|slot| slot.kind == SLOT_DUMMY);
+                let has_bot = room.slots.iter().any(|slot| slot.kind == SLOT_BOT);
+                let has_ext = room.slots.iter().any(|slot| slot.kind == SLOT_EXTERNAL);
+                let kind_label = if !is_private {
+                    "联机房"
+                } else if has_dummy {
+                    "训练场"
+                } else if has_ext {
+                    "DeepSeek 房"
+                } else if has_bot {
+                    "人机房"
+                } else {
+                    "本地对战"
+                };
                 let slots = room
                     .slots
                     .iter()
@@ -877,6 +1180,8 @@ pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Re
                     .map(|slot| {
                         let kind = match slot.kind {
                             SLOT_BOT => "AI",
+                            SLOT_DUMMY => "假人",
+                            SLOT_EXTERNAL => "外部AI",
                             _ => "玩家",
                         };
                         format!("{}（{kind}）", esc(&slot.name))
@@ -887,11 +1192,13 @@ pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Re
                     0 => "等待",
                     1 => "倒计时",
                     2 => "对局中",
+                    3 => "已暂停",
                     _ => "结算",
                 };
                 format!(
                     r#"<tr>
   <td class="mono">{code}</td>
+  <td>{kind_label}</td>
   <td>{map}</td>
   <td>{phase}</td>
   <td>{stocks} 命 · {duration} 秒</td>
@@ -904,6 +1211,7 @@ pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Re
   </td>
 </tr>"#,
                     code = esc(&room.code),
+                    kind_label = kind_label,
                     map = esc(&room.map),
                     phase = phase,
                     stocks = room.stocks,
@@ -920,10 +1228,10 @@ pub async fn rooms_page(State(state): State<AppState>, headers: HeaderMap) -> Re
 
     let body = format!(
         r#"<h1>房间</h1>
-<p class="hint">列出仍在运行中的房间；关闭会立即结束该房间并从注册表移除。</p>
+<p class="hint">列出当前全部运行中的联机房与人机 / 私密房；关闭会立即结束该房间并从注册表移除。</p>
 <div class="card">
 <table>
-  <tr><th>房间码</th><th>地图</th><th>阶段</th><th>规则</th><th>槽位</th><th></th></tr>
+  <tr><th>房间码</th><th>类型</th><th>地图</th><th>阶段</th><th>规则</th><th>槽位</th><th></th></tr>
   {rows}
 </table>
 </div>"#
@@ -947,9 +1255,15 @@ pub async fn close_room(
     if require_user(&state, &headers).is_err() {
         return (StatusCode::SEE_OTHER, [(header::LOCATION, "/admin/login")]).into_response();
     }
-    let code = form.code.trim().to_uppercase();
+    let trimmed = form.code.trim();
+    let code = if trimmed.starts_with("private-") {
+        trimmed.to_string()
+    } else {
+        trimmed.to_uppercase()
+    };
     state.lobby.close(&code);
     state.directory.remove(&code);
+    state.directory.remove_private(&code);
     info!(room = %code, "room closed from the admin console");
     (StatusCode::SEE_OTHER, [(header::LOCATION, "/admin/rooms")]).into_response()
 }

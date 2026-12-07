@@ -8,7 +8,6 @@ use crate::types::{
     WeaponId,
 };
 
-const FIRST_DROP: f64 = 8.0;
 const DROP_INTERVAL: f64 = 8.0;
 const INCOMING_TIME: f64 = 1.0;
 const ACTIVE_LIFE: f64 = 20.0;
@@ -26,6 +25,8 @@ pub struct DropPoolEntry {
 
 pub struct DropRuntime {
     pool: Vec<DropPoolEntry>,
+    drop_interval: f64,
+    max_active: usize,
     next_drop_in: f64,
     next_drop_id: u32,
     initialized: bool,
@@ -37,13 +38,25 @@ pub struct DropRuntime {
 
 impl DropRuntime {
     pub fn new(pool: Vec<DropPoolEntry>) -> Self {
+        Self::with_options(pool, DROP_INTERVAL, MAX_ACTIVE)
+    }
+
+    pub fn with_options(pool: Vec<DropPoolEntry>, drop_interval: f64, max_active: usize) -> Self {
         let pool = pool
             .into_iter()
             .filter(|entry| entry.weight.is_finite() && entry.weight > 0.0)
             .collect();
+        let interval = if drop_interval.is_finite() && drop_interval >= 1.0 {
+            drop_interval
+        } else {
+            DROP_INTERVAL
+        };
+        let max_active = max_active.clamp(1, 8);
         Self {
             pool,
-            next_drop_in: FIRST_DROP,
+            drop_interval: interval,
+            max_active,
+            next_drop_in: interval,
             next_drop_id: 0,
             initialized: false,
             overtime_handled: false,
@@ -53,17 +66,27 @@ impl DropRuntime {
         }
     }
 
+    pub fn configure(&mut self, drop_interval: f64, max_active: usize) {
+        if drop_interval.is_finite() && drop_interval >= 1.0 {
+            self.drop_interval = drop_interval;
+            if !self.initialized {
+                self.next_drop_in = drop_interval;
+            }
+        }
+        self.max_active = max_active.clamp(1, 8);
+    }
+
     pub fn update(&mut self, state: &mut MatchState, dt: f64, events: &mut Vec<BattleEvent>) {
         self.initialize(state);
         if state.overtime && !self.overtime_handled {
             self.overtime_handled = true;
-            self.next_drop_in = FIRST_DROP;
+            self.next_drop_in = self.drop_interval;
             state.drops.clear();
         }
         update_timers(state, dt, events);
         self.next_drop_in -= dt;
         if self.next_drop_in <= 1e-8 {
-            self.next_drop_in += DROP_INTERVAL;
+            self.next_drop_in += self.drop_interval;
             self.try_spawn(state, events);
         }
         self.resolve_pickups(state, events);
@@ -81,7 +104,7 @@ impl DropRuntime {
     }
 
     fn try_spawn(&mut self, state: &mut MatchState, events: &mut Vec<BattleEvent>) {
-        if state.drops.len() >= MAX_ACTIVE || self.pool.is_empty() {
+        if state.drops.len() >= self.max_active || self.pool.is_empty() {
             return;
         }
         let points = safe_points(&state.config.map);

@@ -26,6 +26,7 @@ use gunbrawl_bot::BotController;
 use gunbrawl_content::Content;
 use gunbrawl_core::types::{
     ActorConfig, Control, Difficulty, DropMode, GameMode, MapDef, MatchConfig, MatchPhase,
+    WeaponTier,
 };
 use gunbrawl_core::{Simulation, FIXED_STEP, SNAPSHOT_RATE, TICK_RATE};
 use gunbrawl_proto::{
@@ -174,19 +175,47 @@ pub struct Room {
 }
 
 /// Admin rules baked into a room at creation time.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct RoomRules {
     pub weapon_scale: f32,
+    pub fire_rate_scale: f32,
+    pub ammo_scale: f32,
+    pub countdown_seconds: u8,
+    pub drop_interval_seconds: f32,
+    pub max_active_drops: u8,
+    pub ultimate_drop_weight_scale: f32,
     pub bot_fill: bool,
     pub bot_difficulty: u8,
+    pub private_apply_overrides: bool,
+    pub ai_stocks_override: u8,
+    pub ai_duration_override: u16,
+    pub ai_map_override: String,
+    pub ai_drop_mode_override: i16,
+    pub ai_difficulty_override: i8,
+    pub ai_sidearm: String,
+    pub ai_total_actors: u8,
 }
 
 impl Default for RoomRules {
     fn default() -> Self {
         Self {
             weapon_scale: 1.0,
+            fire_rate_scale: 1.0,
+            ammo_scale: 1.0,
+            countdown_seconds: 3,
+            drop_interval_seconds: 8.0,
+            max_active_drops: 3,
+            ultimate_drop_weight_scale: 1.0,
             bot_fill: false,
             bot_difficulty: 1,
+            private_apply_overrides: true,
+            ai_stocks_override: 0,
+            ai_duration_override: 0,
+            ai_map_override: String::new(),
+            ai_drop_mode_override: -1,
+            ai_difficulty_override: -1,
+            ai_sidearm: String::new(),
+            ai_total_actors: 0,
         }
     }
 }
@@ -300,12 +329,54 @@ impl Room {
             1 => DropMode::Standard,
             _ => DropMode::None,
         };
-        // Admin knockback multiplier: the content bundle is shared, so scale a copy.
+        // Admin combat tuning: the content bundle is shared, so scale a per-match copy.
         let mut weapons = self.content.weapons.clone();
-        if (self.rules.weapon_scale - 1.0).abs() > f32::EPSILON {
+        let kb_scale = f64::from(self.rules.weapon_scale);
+        let rate_scale = f64::from(self.rules.fire_rate_scale).max(0.1);
+        let ammo_scale = f64::from(self.rules.ammo_scale).max(0.1);
+        let scale_kb = (self.rules.weapon_scale - 1.0).abs() > f32::EPSILON;
+        let scale_rate = (self.rules.fire_rate_scale - 1.0).abs() > f32::EPSILON;
+        let scale_ammo = (self.rules.ammo_scale - 1.0).abs() > f32::EPSILON;
+        if scale_kb || scale_rate || scale_ammo {
             for weapon in &mut weapons {
-                weapon.knockback *= f64::from(self.rules.weapon_scale);
+                if scale_kb {
+                    weapon.knockback *= kb_scale;
+                    if let Some(cap) = &mut weapon.impulse_cap {
+                        *cap *= kb_scale;
+                    }
+                    if let Some(explosion) = &mut weapon.explosion {
+                        explosion.center_impulse *= kb_scale;
+                        explosion.edge_impulse *= kb_scale;
+                    }
+                }
+                if scale_rate {
+                    weapon.interval = (weapon.interval / rate_scale).max(0.02);
+                    if let Some(spin_interval) = &mut weapon.spin_up_interval {
+                        *spin_interval = (*spin_interval / rate_scale).max(0.02);
+                    }
+                }
+                if scale_ammo {
+                    if let Some(max_ammo) = &mut weapon.max_ammo {
+                        *max_ammo = ((f64::from(*max_ammo) * ammo_scale).round() as u16).max(1);
+                    }
+                    if let Some(reserve) = &mut weapon.reserve_ammo {
+                        *reserve = ((f64::from(*reserve) * ammo_scale).round() as u16).max(1);
+                    }
+                }
             }
+        }
+        let mut drop_pool = self.content.drop_pool(drop_mode);
+        let ult_scale = f64::from(self.rules.ultimate_drop_weight_scale);
+        if (self.rules.ultimate_drop_weight_scale - 1.0).abs() > f32::EPSILON {
+            for entry in &mut drop_pool {
+                if weapons
+                    .get(entry.weapon as usize)
+                    .is_some_and(|w| w.tier == WeaponTier::Ultimate)
+                {
+                    entry.weight *= ult_scale;
+                }
+            }
+            drop_pool.retain(|entry| entry.weight > 0.0);
         }
         let config = MatchConfig {
             mode,
@@ -316,11 +387,15 @@ impl Room {
             pistol,
             stocks: self.config.stocks as i32,
             duration: self.config.duration as f64,
-            countdown: 3.0,
+            countdown: f64::from(self.rules.countdown_seconds),
             seed: self.seed,
             drop_mode,
         };
-        let mut simulation = Simulation::new(config, self.content.drop_pool(drop_mode));
+        let mut simulation = Simulation::new(config, drop_pool);
+        simulation.configure_drops(
+            f64::from(self.rules.drop_interval_seconds),
+            usize::from(self.rules.max_active_drops),
+        );
         if let Some(training) = &mut simulation.training {
             training.completed = training_completed;
         }
@@ -520,7 +595,9 @@ impl Room {
 
     fn broadcast_room(&self) {
         let view = self.room_view();
-        if !self.private {
+        if self.private {
+            self.directory.upsert_private(view.clone());
+        } else {
             self.directory.upsert(view.clone());
         }
         self.broadcast(&S2C::Room(view));

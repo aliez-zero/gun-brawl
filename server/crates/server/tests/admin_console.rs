@@ -420,3 +420,69 @@ async fn mtls_logout_lands_on_manual_login_page() {
     assert_eq!(manual_login.status(), StatusCode::OK);
     assert!(body_text(manual_login).await.contains("管理员登录"));
 }
+
+#[tokio::test]
+async fn ai_room_and_combat_tuning_settings_persist_and_reset() {
+    let state = seeded_state().await;
+    let app = router(state.clone());
+
+    let login = app
+        .clone()
+        .oneshot(form(
+            "/admin/login",
+            &format!("username=admin&password={PASSWORD}"),
+            None,
+        ))
+        .await
+        .expect("login");
+    let cookie = login
+        .headers()
+        .get(header::SET_COOKIE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .expect("cookie")
+        .to_string();
+
+    let save = app
+        .clone()
+        .oneshot(form(
+            "/admin/config",
+            "stocks_override=0&duration_override=0&knockback_scale=1.6&map_override=&drop_mode_override=-1&bot_difficulty=1\
+             &private_apply_overrides=1&ai_stocks_override=6&ai_duration_override=240&ai_map_override=neon-city\
+             &ai_drop_mode_override=1&ai_difficulty_override=2&ai_sidearm=deagle&ai_total_actors=4\
+             &fire_rate_scale=1.5&ammo_scale=2.0&countdown_seconds=1&drop_interval_seconds=4.5&max_active_drops=5&ultimate_drop_weight_scale=2.5",
+            Some(&cookie),
+        ))
+        .await
+        .expect("save full config");
+    assert_eq!(save.status(), StatusCode::SEE_OTHER);
+
+    let saved = state.settings();
+    assert!(saved.private_apply_overrides);
+    assert_eq!(saved.ai_stocks_override, 6);
+    assert_eq!(saved.ai_duration_override, 240);
+    assert_eq!(saved.ai_map_override, "neon-city");
+    assert_eq!(saved.ai_drop_mode_override, 1);
+    assert_eq!(saved.ai_difficulty_override, 2);
+    assert_eq!(saved.ai_sidearm, "deagle");
+    assert_eq!(saved.ai_total_actors, 4);
+    assert!((saved.fire_rate_scale - 1.5).abs() < 1e-5);
+    assert!((saved.ammo_scale - 2.0).abs() < 1e-5);
+    assert_eq!(saved.countdown_seconds, 1);
+    assert!((saved.drop_interval_seconds - 4.5).abs() < 1e-5);
+    assert_eq!(saved.max_active_drops, 5);
+    assert!((saved.ultimate_drop_weight_scale - 2.5).abs() < 1e-5);
+
+    // 验证一键恢复默认路由生效
+    let reset = app
+        .clone()
+        .oneshot(form("/admin/config/reset", "", Some(&cookie)))
+        .await
+        .expect("reset config");
+    assert_eq!(reset.status(), StatusCode::SEE_OTHER);
+    let after_reset = state.settings();
+    assert_eq!(after_reset.ai_stocks_override, 0);
+    assert_eq!(after_reset.ai_total_actors, 0);
+    assert_eq!(after_reset.fire_rate_scale, 1.0);
+    assert_eq!(after_reset.countdown_seconds, 3);
+}

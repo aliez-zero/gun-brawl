@@ -68,6 +68,10 @@ impl Simulation {
         }
     }
 
+    pub fn configure_drops(&mut self, drop_interval: f64, max_active: usize) {
+        self.drops.configure(drop_interval, max_active);
+    }
+
     pub fn step(&mut self, dt: f64, inputs: &InputTable) {
         if !dt.is_finite() || dt <= 0.0 || dt > 0.1 {
             return;

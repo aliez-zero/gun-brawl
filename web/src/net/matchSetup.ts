@@ -49,6 +49,34 @@ export function sharedMatchConfig(room: RoomView): MatchConfig {
   };
 }
 
+export function reconcilePrivateConfig(config: MatchConfig, room: RoomView): MatchConfig {
+  const activeSlots = room.slots.filter((slot) => slot.kind !== SLOT_EMPTY);
+  const actors: ActorConfig[] = activeSlots.map((slot, index) => {
+    const existing = config.actors[index];
+    if (existing) {
+      if (existing.control === 'bot' && slot.kind === SLOT_BOT) {
+        return { ...existing, name: slot.name, difficulty: difficulties[slot.difficulty] ?? existing.difficulty };
+      }
+      return existing;
+    }
+    const look = {
+      id: `ai-${index + 1}`,
+      name: slot.name || `AI ${index + 1}`,
+      color: 0xffffff,
+      appearance: presetAppearance(styles[index % styles.length]!),
+    };
+    return { ...look, control: 'bot', difficulty: difficulties[slot.difficulty] ?? 'normal' };
+  });
+  return {
+    ...config,
+    map: getArena(room.map),
+    stocks: room.stocks,
+    duration: room.duration,
+    dropMode: dropModes[room.dropMode] ?? config.dropMode,
+    actors: actors.length >= 2 ? actors : config.actors,
+  };
+}
+
 export function initialMatchState(config: MatchConfig): MatchState {
   const { map, startingWeapon, stocks } = config;
   return {

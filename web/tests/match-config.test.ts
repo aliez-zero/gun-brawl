@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_CUSTOM_MATCH, cloneCustomMatch, createCustomMatchConfig, normalizeCustomMatch, validateCustomMatch,
+  DEFAULT_CUSTOM_MATCH, cloneCustomMatch, createCustomMatchConfig, createMatchConfig, normalizeCustomMatch, validateCustomMatch,
 } from '../src/content/matches';
+import { reconcilePrivateConfig } from '../src/net/matchSetup';
+import { PHASE_COUNTDOWN, SLOT_BOT, SLOT_HUMAN } from '../src/net/protocol';
 import { BattleSimulation } from './reference/core/BattleSimulation';
 import { idleInput } from '../src/game/core/types';
 
@@ -96,5 +98,32 @@ describe('T07 custom match configuration', () => {
     const sim = new BattleSimulation(createCustomMatchConfig(settings, 9));
     for (let i = 0; i < 240; i++) sim.step(0.05, new Map([['p1', idleInput()]]));
     expect(sim.state.drops).toHaveLength(0);
+  });
+
+  it('reconciles private AI room config when server admin overrides map, stocks and extra bots', () => {
+    const local = createMatchConfig('duel-ai', 99);
+    const reconciled = reconcilePrivateConfig(local, {
+      code: 'private-1-0',
+      host: 1,
+      phase: PHASE_COUNTDOWN,
+      map: 'neon-city',
+      stocks: 6,
+      duration: 240,
+      dropMode: 1,
+      slots: [
+        { kind: SLOT_HUMAN, player: 1, name: '玩家 1', ready: true, difficulty: 1 },
+        { kind: SLOT_BOT, player: 0, name: '对手 AI', ready: true, difficulty: 2 },
+        { kind: SLOT_BOT, player: 0, name: 'AI 3', ready: true, difficulty: 2 },
+        { kind: SLOT_BOT, player: 0, name: 'AI 4', ready: true, difficulty: 2 },
+      ],
+      weapons: ['pistol'],
+    });
+    expect(reconciled.map.id).toBe('neon-city');
+    expect(reconciled.stocks).toBe(6);
+    expect(reconciled.duration).toBe(240);
+    expect(reconciled.dropMode).toBe('standard');
+    expect(reconciled.actors).toHaveLength(4);
+    expect(reconciled.actors[1]).toMatchObject({ control: 'bot', difficulty: 'hard' });
+    expect(reconciled.actors[3]).toMatchObject({ control: 'bot', name: 'AI 4', difficulty: 'hard' });
   });
 });
