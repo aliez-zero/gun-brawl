@@ -1,5 +1,4 @@
-import { ACTOR_HEIGHT, ACTOR_WIDTH } from '../../../src/game/core/constants';
-import { MOVEMENT } from '../../../src/game/core/constants';
+import { ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT, ROCKET_SELF_IMPULSE_SCALE } from '../../../src/game/core/constants';
 import { addImpulse, segmentRect } from '../core/math';
 import type {
   ActorState, BattleEvent, ExplosionHit, ExplosionRequest, ExplosionResolver, MatchState, Vec2,
@@ -27,15 +26,19 @@ export class ExplosionSystem implements ExplosionResolver {
       if (distance > request.radius + 1e-8) continue;
       if (this.blocked(state, request.center, target)) continue;
 
+      const isOwner = actor.config.id === request.ownerId;
       const t = request.radius <= 1e-8 ? 0 : Math.min(1, distance / request.radius);
-      const magnitude = request.centerImpulse + (request.edgeImpulse - request.centerImpulse) * t;
+      let magnitude = request.centerImpulse + (request.edgeImpulse - request.centerImpulse) * t;
+      if (request.source === 'rocket' && isOwner) {
+        magnitude *= ROCKET_SELF_IMPULSE_SCALE;
+      }
       let direction = distance <= 1e-8
         ? { x: 0, y: -1 }
         : { x: dx / distance, y: dy / distance };
       // A rocket that already detonates inside / at the near edge of the target
       // has an arbitrary radial sign; use its travel direction so the target is
       // launched downrange instead of back into the shooter.
-      if (request.direction && distance <= ACTOR_WIDTH) {
+      if (!isOwner && request.direction && distance <= ACTOR_WIDTH) {
         const length = Math.hypot(request.direction.x, request.direction.y);
         if (length > 1e-8) direction = { x: request.direction.x / length, y: request.direction.y / length };
       }

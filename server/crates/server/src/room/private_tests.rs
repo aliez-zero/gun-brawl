@@ -713,3 +713,42 @@ fn admin_ai_room_overrides_and_combat_tuning_apply_to_duel_ai_only() {
         Some(base_rpg.reserve_ammo.unwrap() * 2)
     );
 }
+
+#[test]
+fn rocket_explosion_deals_only_mild_self_knockback_to_shooter() {
+    let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
+    control(&mut room, PrivateAction::SetDummy { moving: false });
+    control(
+        &mut room,
+        PrivateAction::SelectWeapon {
+            weapon: "rpg7".into(),
+        },
+    );
+    advance(&mut room, 182);
+    {
+        let state = &mut room.simulation.as_mut().unwrap().state;
+        state.actors[0].position = gunbrawl_core::types::Vec2::new(600.0, 620.0);
+        state.actors[0].facing = 1;
+        state.actors[0].protection_remaining = 0.0;
+        state.actors[1].position = gunbrawl_core::types::Vec2::new(710.0, 620.0);
+        state.actors[1].protection_remaining = 0.0;
+    }
+    input(&mut room, 0, 1, 0, HELD_FIRE, 0);
+    advance(&mut room, 6);
+    let state = &room.simulation.as_ref().unwrap().state;
+    let self_imp = state.actors[0].impulse.x.hypot(state.actors[0].impulse.y);
+    let enemy_imp = state.actors[1].impulse.x.hypot(state.actors[1].impulse.y);
+    assert!(
+        enemy_imp > 1000.0,
+        "enemy should take heavy blast knockback, got {enemy_imp}"
+    );
+    assert!(
+        self_imp > 0.0 && self_imp < 450.0,
+        "shooter should only take mild self-knockback, got {self_imp}"
+    );
+    assert!(
+        state.actors[0].impulse.x < 0.0,
+        "shooter should be nudged slightly backward, got {}",
+        state.actors[0].impulse.x
+    );
+}

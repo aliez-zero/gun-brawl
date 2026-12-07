@@ -4,7 +4,7 @@
 //! systems stay as free functions over `MatchState` so the room loop owns all
 //! mutable state and can reuse buffers.
 
-use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT};
+use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT, ROCKET_SELF_IMPULSE_SCALE};
 use crate::math::{
     actor_rect, add_impulse, atan2, clamp, cos, hypot, segment_point_closest, segment_rect, sin,
 };
@@ -131,8 +131,12 @@ pub fn resolve_explosion(
         } else {
             (distance / request.radius).min(1.0)
         };
-        let magnitude =
+        let is_owner = actor.config.id == request.owner;
+        let mut magnitude =
             request.center_impulse + (request.edge_impulse - request.center_impulse) * t;
+        if request.source == ExplosionSource::Rocket && is_owner {
+            magnitude *= ROCKET_SELF_IMPULSE_SCALE;
+        }
         let mut direction = if distance <= 1e-8 {
             Vec2 { x: 0.0, y: -1.0 }
         } else {
@@ -141,14 +145,16 @@ pub fn resolve_explosion(
                 y: dy / distance,
             }
         };
-        if let Some(direction_hint) = request.direction {
-            if distance <= ACTOR_WIDTH {
-                let length = hypot(direction_hint.x, direction_hint.y);
-                if length > 1e-8 {
-                    direction = Vec2 {
-                        x: direction_hint.x / length,
-                        y: direction_hint.y / length,
-                    };
+        if !is_owner {
+            if let Some(direction_hint) = request.direction {
+                if distance <= ACTOR_WIDTH {
+                    let length = hypot(direction_hint.x, direction_hint.y);
+                    if length > 1e-8 {
+                        direction = Vec2 {
+                            x: direction_hint.x / length,
+                            y: direction_hint.y / length,
+                        };
+                    }
                 }
             }
         }

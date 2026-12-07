@@ -41,6 +41,9 @@ export const BOMB = {
   minBounceSpeed: 40,
 } as const;
 
+/** 火箭筒爆炸对发射者自身仅造成轻微击退，避免近距离开火把自己炸出场外。 */
+export const ROCKET_SELF_IMPULSE_SCALE = 0.16;
+
 export function bombChainMultiplier(step: number, baseStep: number, decay: number = BOMB.chainDecay): number {
   let bonus = 0;
   let factor = 1;

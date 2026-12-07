@@ -83,6 +83,9 @@ pub const BOMB: BombParams = BombParams {
     min_bounce_speed: 40.0,
 };
 
+/// Rocket blast impulse multiplier applied to the firing owner (mild self-nudge only).
+pub const ROCKET_SELF_IMPULSE_SCALE: f64 = 0.16;
+
 pub fn bomb_chain_multiplier(step: u8, base_step: f64, decay: f64) -> f64 {
     let mut bonus = 0.0;
     let mut factor = 1.0;

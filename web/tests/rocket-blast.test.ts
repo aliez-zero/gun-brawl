@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
 import { getWeapon } from '../src/content/weapons';
 import { BattleSimulation } from './reference/core/BattleSimulation';
-import { FIXED_STEP } from '../src/game/core/constants';
+import { FIXED_STEP, ROCKET_SELF_IMPULSE_SCALE } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import type { MapDefinition } from '../src/game/core/types';
 import { ExplosionSystem } from './reference/systems/ExplosionSystem';
@@ -79,5 +79,33 @@ describe('rocket blast', () => {
     expect(at4.edgeImpulse).toBeGreaterThan(rpg.edgeImpulse);
     expect(rpg.centerImpulse).toBeGreaterThan(m72.centerImpulse);
     expect(at4.centerImpulse).toBeGreaterThan(rpg.centerImpulse);
+  });
+
+  it.each(['m72', 'rpg7', 'at4', 'hellfire'] as const)('%s deals only mild self-knockback to the shooter on close-range blast', (id) => {
+    const explosion = getWeapon(id).explosion!;
+    const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
+    simulation.step(FIXED_STEP, new Map());
+    const [shooter, target] = simulation.state.actors;
+    // Both shooter and enemy stand symmetrically 60 px away from the blast center.
+    shooter!.position = { x: 1200, y: 500 };
+    target!.position = { x: 1320, y: 500 };
+    shooter!.protectionRemaining = 0;
+    target!.protectionRemaining = 0;
+
+    const hits = new ExplosionSystem().resolve(simulation.state, {
+      ownerId: 'p1', source: 'rocket', center: { x: 1260, y: 474 },
+      radius: explosion.radius, centerImpulse: explosion.centerImpulse, edgeImpulse: explosion.edgeImpulse,
+      direction: { x: 1, y: 0 },
+    });
+    const selfHit = hits.find((entry) => entry.actorId === 'p1')!;
+    const enemyHit = hits.find((entry) => entry.actorId === 'p2')!;
+    expect(selfHit).toBeTruthy();
+    expect(enemyHit).toBeTruthy();
+    const selfMag = Math.hypot(selfHit.impulse.x, selfHit.impulse.y);
+    const enemyMag = Math.hypot(enemyHit.impulse.x, enemyHit.impulse.y);
+    expect(selfMag).toBeCloseTo(enemyMag * ROCKET_SELF_IMPULSE_SCALE, 3);
+    expect(selfHit.impulse.x).toBeLessThan(0);
+    expect(enemyHit.impulse.x).toBeGreaterThan(0);
+    expect(selfMag).toBeLessThan(500);
   });
 });
