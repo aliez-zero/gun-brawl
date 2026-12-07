@@ -152,6 +152,15 @@ export class NetMatchSource implements MatchSource {
   setDummyMoving(moving: boolean): void {
     if (this.current.training) this.client.privateControl({ type: 'setDummy', moving });
   }
+  setTrainingDummyMode(mode: number): void {
+    if (this.current.training) this.client.privateControl({ type: 'trainingRange', command: 1, value: mode });
+  }
+  placeTrainingDummy(preset: number): void {
+    if (this.current.training) this.client.privateControl({ type: 'trainingRange', command: 2, value: preset });
+  }
+  spawnTrainingDrop(): void {
+    if (this.current.training) this.client.privateControl({ type: 'trainingRange', command: 3, value: 0 });
+  }
   selectTrainingWeapon(slotOrId: number | WeaponId): boolean {
     const weapon = typeof slotOrId === 'number' ? WEAPON_SLOTS[slotOrId - 1] : slotOrId;
     if (!this.current.training || !weapon || !this.room.weapons.includes(weapon)) return false;

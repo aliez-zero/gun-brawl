@@ -97,25 +97,69 @@ impl Room {
                             reload_pressed: frame.reload(),
                         }
                     }
-                    Control::Dummy
-                        if simulation
+                    Control::Dummy => {
+                        let mode = simulation
                             .training
                             .as_ref()
-                            .is_some_and(|training| training.dummy_moving) =>
-                    {
+                            .map_or(gunbrawl_core::training::DummyMode::Static, |training| {
+                                training.dummy_mode
+                            });
                         let state = &simulation.state;
-                        let target = state.config.map.width / 2.0
-                            + gunbrawl_core::math::sin(state.elapsed * 0.8) * 220.0;
-                        let delta = target - actor.position.x;
-                        ActorInput {
-                            move_x: if delta.abs() < 12.0 {
-                                0
-                            } else if delta > 0.0 {
-                                1
-                            } else {
-                                -1
-                            },
-                            ..ActorInput::IDLE
+                        match mode {
+                            gunbrawl_core::training::DummyMode::Patrol => {
+                                let target = state.config.map.width / 2.0
+                                    + gunbrawl_core::math::sin(state.elapsed * 0.8) * 220.0;
+                                let delta = target - actor.position.x;
+                                ActorInput {
+                                    move_x: if delta.abs() < 12.0 {
+                                        0
+                                    } else if delta > 0.0 {
+                                        1
+                                    } else {
+                                        -1
+                                    },
+                                    ..ActorInput::IDLE
+                                }
+                            }
+                            gunbrawl_core::training::DummyMode::Evade => {
+                                // 跳台身法靶：更活跃的左右变向 + 周期起跳 / 空中二段跳 / 偶尔穿台
+                                let target = state.config.map.width / 2.0
+                                    + gunbrawl_core::math::sin(state.elapsed * 1.85) * 320.0;
+                                let delta = target - actor.position.x;
+                                let tick = (state.elapsed / FIXED_STEP).round() as u64;
+                                let edge_rescue = actor.position.x < 190.0
+                                    || actor.position.x > state.config.map.width - 190.0;
+                                let jump_pressed = (edge_rescue
+                                    && actor.jumps_remaining > 0
+                                    && actor.vertical_velocity > 40.0)
+                                    || (actor.grounded_on.is_some() && tick.is_multiple_of(82))
+                                    || (actor.grounded_on.is_none()
+                                        && actor.jumps_remaining == 1
+                                        && actor.vertical_velocity > 120.0
+                                        && tick % 164 < 82);
+                                let drop_pressed = actor.grounded_on.is_some()
+                                    && actor.position.y < 590.0
+                                    && tick % 130 == 65;
+                                ActorInput {
+                                    move_x: if edge_rescue {
+                                        if actor.position.x < state.config.map.width / 2.0 {
+                                            1
+                                        } else {
+                                            -1
+                                        }
+                                    } else if delta.abs() < 10.0 {
+                                        0
+                                    } else if delta > 0.0 {
+                                        1
+                                    } else {
+                                        -1
+                                    },
+                                    jump_pressed,
+                                    drop_pressed,
+                                    ..ActorInput::IDLE
+                                }
+                            }
+                            _ => ActorInput::IDLE,
                         }
                     }
                     Control::External => {

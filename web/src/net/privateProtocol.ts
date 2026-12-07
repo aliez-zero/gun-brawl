@@ -17,7 +17,8 @@ export type PrivateAction =
   | { type: 'pause' | 'resume' | 'resetTraining' }
   | { type: 'setDummy'; moving: boolean }
   | { type: 'selectWeapon'; weapon: string }
-  | { type: 'external'; actor: number; epoch: number; sequence: number; observationTick: number; hold: number; input: InputFrame; intent: number };
+  | { type: 'external'; actor: number; epoch: number; sequence: number; observationTick: number; hold: number; input: InputFrame; intent: number }
+  | { type: 'trainingRange'; command: number; value: number };
 
 export function writePrivateMatch(writer: Writer, match: PrivateMatch): void {
   writer.str(match.mode);
@@ -54,6 +55,11 @@ export function writePrivateAction(writer: Writer, action: PrivateAction, writeI
       writer.u8(action.hold);
       writeInput(writer, action.input);
       writer.u8(action.intent);
+      break;
+    case 'trainingRange':
+      writer.varint(6);
+      writer.u8(action.command);
+      writer.u8(action.value);
       break;
   }
 }

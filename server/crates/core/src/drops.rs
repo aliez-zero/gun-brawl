@@ -76,6 +76,24 @@ impl DropRuntime {
         self.max_active = max_active.clamp(1, 8);
     }
 
+    /// Immediately queues one supply drop on a safe drop point (used by training range controls).
+    pub fn spawn_immediate(
+        &mut self,
+        state: &mut MatchState,
+        events: &mut Vec<BattleEvent>,
+    ) -> bool {
+        self.initialize(state);
+        if self.pool.is_empty() {
+            return false;
+        }
+        if state.drops.len() >= self.max_active {
+            state.drops.remove(0);
+        }
+        let before = state.drops.len();
+        self.try_spawn(state, events);
+        state.drops.len() > before
+    }
+
     pub fn update(&mut self, state: &mut MatchState, dt: f64, events: &mut Vec<BattleEvent>) {
         self.initialize(state);
         if state.overtime && !self.overtime_handled {

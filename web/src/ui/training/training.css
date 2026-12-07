@@ -1,4 +1,4 @@
-/* 训练场可折叠任务浮卡 + 底部 21 枪快捷试枪坞 */
+/* 训练场可折叠任务浮卡 + 底部 21 枪快捷试枪坞 + 可视化军械库抽屉 */
 .training-panel {
   position: absolute;
   left: 16px;
@@ -7,9 +7,9 @@
   width: min(296px, calc(100% - 32px));
   padding: 9px 11px;
   border: 1px solid #4a5c41aa;
-  border-radius: 4px;
-  background: #0e1610d6;
-  backdrop-filter: blur(4px);
+  border-radius: 5px;
+  background: #0d1714db;
+  backdrop-filter: blur(5px);
   pointer-events: auto;
   transition: width .15s ease;
 }
@@ -19,8 +19,24 @@
   padding: 6px 10px;
 }
 
-.training-panel.collapsed .training-tasks {
+.training-panel.collapsed .training-tasks,
+.training-panel.collapsed .training-progress-bar {
   display: none;
+}
+
+.training-progress-bar {
+  height: 3px;
+  margin: 6px 0 8px;
+  border-radius: 2px;
+  background: #1b2c25;
+  overflow: hidden;
+}
+
+.training-progress-bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #86cf63, var(--lime));
+  transition: width .22s ease;
 }
 
 .training-collapse-btn {
@@ -37,19 +53,20 @@
   color: var(--lime);
 }
 
+/* 底部 21 枪快捷试枪坞 */
 .training-dock {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 10px;
+  right: 10px;
   bottom: 4px;
   display: flex;
   flex-direction: column;
   gap: 3px;
   padding: 4px 8px;
-  border: 1px solid #495d40b8;
-  border-radius: 4px;
-  background: #0d150fe0;
-  backdrop-filter: blur(4px);
+  border: 1px solid #495d40c2;
+  border-radius: 5px;
+  background: #0b1412e6;
+  backdrop-filter: blur(5px);
   pointer-events: auto;
 }
 
@@ -67,14 +84,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .dock-categories {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   flex-wrap: wrap;
 }
 
@@ -82,10 +99,10 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 6px;
-  border: 1px solid #354731;
+  padding: 2px 5px;
+  border: 1px solid #334632;
   border-radius: 3px;
-  background: #141f15;
+  background: #131f17;
   color: #b7c8aa;
   font-size: 10px;
   line-height: 1.2;
@@ -93,7 +110,7 @@
 }
 
 .dock-cat kbd {
-  min-width: 14px;
+  min-width: 13px;
   padding: 0 3px;
   font-size: 9px;
   border-bottom-width: 1px;
@@ -111,7 +128,7 @@
 
 .dock-cat.active {
   border-color: var(--lime);
-  background: #21341d;
+  background: #20341e;
   color: var(--lime);
 }
 
@@ -124,15 +141,15 @@
 .dock-tools {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .dock-tools button {
-  padding: 2px 7px;
-  border: 1px solid #40533a;
+  padding: 2px 6px;
+  border: 1px solid #3f523a;
   border-radius: 3px;
-  background: #172317;
+  background: #152219;
   color: #c2d3b4;
   font-size: 10px;
   line-height: 1.25;
@@ -143,6 +160,64 @@
   color: var(--lime);
 }
 
+.dock-tool-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+}
+
+.dock-tool-mode .mode-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #8fa68f;
+}
+
+.dock-tool-mode.mode-static .mode-dot { background: #93a7b4; }
+.dock-tool-mode.mode-patrol .mode-dot { background: #a8e86c; }
+.dock-tool-mode.mode-evade .mode-dot { background: #5bd2f0; }
+.dock-tool-mode.mode-combat .mode-dot { background: #ff7759; box-shadow: 0 0 6px #ff7759; }
+.dock-tool-mode.mode-combat { border-color: #8f4739; color: #ffb39f; }
+
+.dock-gap-group {
+  display: inline-flex;
+  border: 1px solid #384e43;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.dock-gap-group button {
+  border: 0;
+  border-right: 1px solid #2b3e35;
+  border-radius: 0;
+  padding: 2px 6px;
+  background: #111e1a;
+  color: #9dc8d0;
+}
+
+.dock-gap-group button:last-child {
+  border-right: 0;
+}
+
+.dock-gap-group button:hover {
+  background: #1c312b;
+  color: #d6f5fb;
+}
+
+.dock-tool-armory {
+  border-color: #6b8848 !important;
+  background: #1d2f18 !important;
+  color: #dbf898 !important;
+  font-weight: 700;
+}
+
+.dock-tool-armory kbd {
+  margin-left: 2px;
+  padding: 0 3px;
+  font-size: 8px;
+}
+
 .dock-bottom-row {
   display: flex;
   align-items: center;
@@ -150,7 +225,7 @@
   gap: 8px;
   flex-wrap: wrap;
   padding-top: 3px;
-  border-top: 1px solid #263423;
+  border-top: 1px solid #243429;
 }
 
 .dock-variants {
@@ -164,14 +239,21 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px;
-  border: 1px solid #334530;
+  padding: 2px 7px 2px 5px;
+  border: 1px solid #324634;
   border-radius: 3px;
-  background: #121c13;
+  background: #111b15;
   color: #cfdcc4;
   font-size: 10px;
   line-height: 1.2;
   transition: border-color .12s, background .12s;
+}
+
+.dock-gun-icon {
+  display: block;
+  width: 48px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .dock-variant strong {
@@ -190,7 +272,7 @@
 
 .dock-variant.active {
   border-color: var(--lime);
-  background: #1e311b;
+  background: #1d311c;
   box-shadow: inset 0 -2px 0 var(--lime);
 }
 
@@ -206,6 +288,11 @@
   color: #e8cfa0;
 }
 
+.dock-ultimate-tag .dock-gun-icon {
+  width: 60px;
+  height: 22px;
+}
+
 .dock-ultimate-tag strong {
   color: #ffd782;
   font-size: 11px;
@@ -219,7 +306,7 @@
 .dock-telemetry {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   flex-wrap: wrap;
   color: #8ca183;
   font-size: 10px;
@@ -245,7 +332,291 @@
   color: #f0b95c;
 }
 
-@media (max-width: 900px) {
+/* 21 枪可视化军械库抽屉 */
+.armory-drawer {
+  position: absolute;
+  inset: 58px 20px 76px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.armory-drawer[hidden] {
+  display: none;
+}
+
+.armory-panel {
+  width: min(1140px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #597952cc;
+  border-radius: 7px;
+  background: #0a1414f0;
+  box-shadow: 0 18px 42px #00000099;
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+}
+
+.armory-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #263930;
+}
+
+.armory-current {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.armory-hero-icon {
+  width: 96px;
+  height: 36px;
+  padding: 2px 4px;
+  border: 1px solid #354c3b;
+  border-radius: 4px;
+  background: #101e1c;
+}
+
+.armory-title-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.armory-title-line h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #edf7df;
+}
+
+.armory-title-line small {
+  color: #93b09c;
+  font-size: 11px;
+  font-family: Consolas, 'Microsoft YaHei', monospace;
+}
+
+.armory-current p {
+  margin: 3px 0 0;
+  font-size: 11px;
+  color: #a6baa8;
+}
+
+.armory-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.armory-tip {
+  font-size: 11px;
+  color: #88a190;
+}
+
+.armory-close {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #445a46;
+  border-radius: 4px;
+  background: #16241f;
+  color: #cfe0c8;
+  font-size: 13px;
+}
+
+.armory-close:hover {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+
+.armory-grid {
+  display: grid;
+  grid-template-columns: 1fr 246px;
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.armory-standard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.armory-family-row {
+  display: grid;
+  grid-template-columns: 68px 1fr;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.armory-family-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 1px solid #26392f;
+  border-radius: 4px;
+  background: #0f1b19;
+  color: #9eb79f;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.armory-family-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.armory-ultimates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #6b522999;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #21180bc8, #121714d6);
+}
+
+.armory-ult-head {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffd57a;
+  letter-spacing: 0.04em;
+  text-align: center;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #59442077;
+}
+
+.armory-ult-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  justify-content: space-between;
+}
+
+.armory-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border: 1px solid #2e4336;
+  border-radius: 4px;
+  background: #101d19;
+  color: #dce8d4;
+  text-align: left;
+  transition: border-color .12s, transform .12s, background .12s;
+}
+
+.armory-card:hover {
+  border-color: var(--lime);
+  background: #162921;
+  transform: translateY(-1px);
+}
+
+.armory-card.active {
+  border-color: var(--lime);
+  background: #1b311f;
+  box-shadow: 0 0 0 1px #c4f56b55 inset;
+}
+
+.armory-card.ultimate {
+  border-color: #6a5228;
+  background: #1c1811;
+}
+
+.armory-card.ultimate:hover,
+.armory-card.ultimate.active {
+  border-color: #ffc857;
+  background: #2b2111;
+}
+
+.armory-card-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.armory-card-top strong {
+  font-size: 11px;
+  color: #eef8e2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.armory-ammo {
+  margin-left: auto;
+  font-size: 9px;
+  color: #88a18e;
+  font-family: Consolas, monospace;
+}
+
+.armory-card-icon {
+  width: 82px;
+  height: 28px;
+  align-self: center;
+}
+
+.armory-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 8px;
+}
+
+.armory-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: #89a08d;
+}
+
+.armory-bar span {
+  flex-shrink: 0;
+}
+
+.armory-bar div {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: #1b2c25;
+  overflow: hidden;
+}
+
+.armory-bar i {
+  display: block;
+  height: 100%;
+  background: #7db488;
+}
+
+.armory-bar.up i {
+  background: var(--lime);
+}
+
+.armory-bar.down i {
+  background: #d9836a;
+}
+
+@media (max-width: 980px) {
+  .armory-grid {
+    grid-template-columns: 1fr;
+  }
+  .armory-ult-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .training-panel {
     top: 96px;
   }

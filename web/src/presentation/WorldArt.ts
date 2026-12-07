@@ -130,15 +130,87 @@ export function paintWorld(ctx: CanvasRenderingContext2D, map: MapDefinition): v
     stroke([1280, 660, 1223, 699, 1168, 720], '#60849744', 2);
     ctx.font = '13px Consolas, monospace'; ctx.fillStyle = '#9bc6ce77'; ctx.fillText('ARK 07  /  OBSERVATION DECK', 78, 105);
   } else {
-    for (let x = 0; x < 1280; x += 64) stroke([x, 0, x, 720], '#a4ddbc0a');
-    for (let y = 0; y < 720; y += 64) stroke([0, y, 1280, y], '#a4ddbc0a');
-    const halo = ctx.createRadialGradient(960, 220, 15, 960, 220, 300);
-    halo.addColorStop(0, '#a8cf9e20'); halo.addColorStop(1, '#a8cf9e00'); ellipse(960, 220, 300, 300, halo);
-    for (let i = 0; i < 17; i++) {
-      const h = 130 + ((i * 73) % 210); box(i * 83 - 15, 720 - h, 65, h, '#12292b');
-      box(i * 83 + 5, 740 - h, 4, 15, '#91b99733');
+    // 专业全息战术靶场背景：工业桁架、探照光锥、靶标墙与精准屏幕比例标尺
+    const backdrop = ctx.createLinearGradient(0, 0, 0, 720);
+    backdrop.addColorStop(0, '#0c1a1e');
+    backdrop.addColorStop(0.55, '#132828');
+    backdrop.addColorStop(1, '#0c1b1d');
+    ctx.fillStyle = backdrop;
+    ctx.fillRect(0, 0, 1280, 720);
+
+    // 远景隔音板与结构立柱
+    for (let x = 0; x < 1280; x += 160) {
+      box(x + 6, 68, 148, 560, x % 320 === 0 ? '#0f222488' : '#12272866', 3);
+      stroke([x, 56, x, 720], '#8fc7a212', 1);
     }
-    ctx.beginPath(); ctx.arc(950, 250, 170, 0, Math.PI * 2); ctx.strokeStyle = '#93bd9c18'; ctx.lineWidth = 2; ctx.stroke();
+    // 精细弹道测距网格（80 px 副格，160 px = 1/8 屏主格）
+    for (let x = 0; x <= 1280; x += 80) {
+      stroke([x, 60, x, 720], x % 160 === 0 ? '#a9e2ba16' : '#a9e2ba09', 1);
+    }
+    for (let y = 80; y < 720; y += 80) {
+      stroke([0, y, 1280, y], '#a9e2ba0c', 1);
+    }
+    // 中轴参考线（x = 640）
+    stroke([640, 62, 640, 620], '#c4f56b26', 1.5);
+
+    // 远景全息靶心环（左右对称 + 中央大型弹道校准圈）
+    const drawTargetRing = (cx: number, cy: number, r: number, alpha: number): void => {
+      ctx.save();
+      ctx.strokeStyle = `rgba(185, 229, 152, ${alpha})`;
+      ctx.lineWidth = 1.5;
+      for (const ratio of [1, 0.68, 0.36]) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * ratio, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      stroke([cx - r - 18, cy, cx - r * 0.25, cy], `rgba(185, 229, 152, ${alpha * 1.15})`, 1);
+      stroke([cx + r * 0.25, cy, cx + r + 18, cy], `rgba(185, 229, 152, ${alpha * 1.15})`, 1);
+      stroke([cx, cy - r - 18, cx, cy - r * 0.25], `rgba(185, 229, 152, ${alpha * 1.15})`, 1);
+      stroke([cx, cy + r * 0.25, cx, cy + r + 18], `rgba(185, 229, 152, ${alpha * 1.15})`, 1);
+      ctx.restore();
+    };
+    drawTargetRing(640, 325, 165, 0.12);
+    drawTargetRing(210, 310, 62, 0.1);
+    drawTargetRing(1070, 310, 62, 0.1);
+
+    // 顶棚钢结构横梁与三盏靶场探照灯
+    box(0, 0, 1280, 44, '#0b1619');
+    stroke([0, 44, 1280, 44], '#42605288', 2);
+    for (let x = 0; x < 1280; x += 64) {
+      stroke([x, 6, x + 32, 42, x + 64, 6], '#29403a88', 2);
+    }
+    for (const lampX of [250, 640, 1030]) {
+      const cone = ctx.createLinearGradient(lampX, 46, lampX, 600);
+      cone.addColorStop(0, '#c8f09c1e');
+      cone.addColorStop(0.55, '#9edbb40c');
+      cone.addColorStop(1, '#9edbb400');
+      poly([lampX - 24, 46, lampX + 24, 46, lampX + 185, 620, lampX - 185, 620], cone);
+      box(lampX - 30, 38, 60, 10, '#273c36', 2);
+      box(lampX - 22, 46, 44, 4, '#d9f6abcc', 2);
+    }
+
+    // 靶场顶部工业标牌与比例说明
+    ctx.save();
+    ctx.font = 'bold 12px Consolas, monospace';
+    ctx.fillStyle = '#a8cfa066';
+    ctx.fillText('TACTICAL RANGE 01  //  BALLISTIC LAB', 78, 76);
+    ctx.textAlign = 'right';
+    ctx.fillText('SCALE: 160PX = 1/8 SCREEN  |  FULL = 1280PX', 1202, 76);
+    ctx.restore();
+
+    // 主平台下方背景比例标尺（以 x=640 为 0 点，标明左右 1/8、1/4、3/8 屏）
+    ctx.save();
+    ctx.font = 'bold 10px Consolas, monospace';
+    ctx.textAlign = 'center';
+    for (const offset of [-480, -320, -160, 0, 160, 320, 480]) {
+      const x = 640 + offset;
+      const frac = offset === 0 ? 'CENTER 0'
+        : `${offset > 0 ? '+' : '-'}${Math.abs(offset)}px (${Math.abs(offset) === 160 ? '1/8' : Math.abs(offset) === 320 ? '1/4' : '3/8'}屏)`;
+      stroke([x, 588, x, 618], offset === 0 ? '#c4f56b55' : '#9cc9a633', offset === 0 ? 1.5 : 1);
+      ctx.fillStyle = offset === 0 ? '#c4f56b77' : '#9cc9a655';
+      ctx.fillText(frac, x, 582);
+    }
+    ctx.restore();
   }
 
   // These facades sit behind actors and every landing surface. They are recessed,
@@ -281,6 +353,40 @@ export function paintWorld(ctx: CanvasRenderingContext2D, map: MapDefinition): v
           stroke([anchor, bottom + 74, center, bottom + 24], '#6d96ab40', 2);
         }
       }
+    } else if (theme === 'training') {
+      // 战术靶场平台工业桁架底座与区域铭牌
+      const isMain = p.id === 'main';
+      if (isMain) {
+        const trussH = 34;
+        box(p.x + 12, bottom, p.width - 24, trussH, '#162724d6', [0, 0, 4, 4]);
+        for (let x = p.x + 20; x < p.x + p.width - 52; x += 48) {
+          stroke([x, bottom + 2, x + 24, bottom + trussH - 2, x + 48, bottom + 2], '#4b6c5a77', 2);
+        }
+        stroke([p.x + 12, bottom + trussH, p.x + p.width - 12, bottom + trussH], '#5d836c66', 2);
+        for (const pillarX of [p.x + 110, p.x + p.width / 2, p.x + p.width - 110]) {
+          box(pillarX - 10, bottom + trussH, 20, 720 - (bottom + trussH), '#132220d8');
+          stroke([pillarX - 10, bottom + trussH, pillarX - 10, 720], '#4e705c44', 1.5);
+          stroke([pillarX + 10, bottom + trussH, pillarX + 10, 720], '#0a1414aa', 1.5);
+        }
+      } else {
+        const bevel = Math.min(20, p.width * 0.08);
+        poly([
+          p.x + 6, bottom,
+          p.x + p.width - 6, bottom,
+          p.x + p.width - 6 - bevel, bottom + 14,
+          p.x + 6 + bevel, bottom + 14,
+        ], '#172925cc');
+        for (let x = p.x + 18; x < p.x + p.width - 26; x += 36) {
+          stroke([x, bottom + 2, x + 14, bottom + 12, x + 28, bottom + 2], '#52756066', 1.5);
+        }
+        const tag = p.id === 'top' ? 'APEX' : p.id === 'center' ? 'MID' : p.id.toUpperCase();
+        ctx.save();
+        ctx.font = 'bold 9px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#a4c79866';
+        ctx.fillText(tag, p.x + p.width / 2, bottom + 11);
+        ctx.restore();
+      }
     }
   }
 
@@ -311,29 +417,34 @@ export function paintWorld(ctx: CanvasRenderingContext2D, map: MapDefinition): v
         if (theme === 'starship') box(x + 3, p.y + p.height + 3, 14, 3, '#76cde577', 1);
       }
     }
-    if (theme !== 'training') {
-      for (const side of [-1, 1]) {
-        const edge = side < 0 ? p.x : p.x + p.width;
-        const probe = edge + side * Math.min(24, p.width * 0.1);
-        const catchBelow = map.platforms.some((q) => q.y > p.y && q.x <= probe && q.x + q.width >= probe);
-        if (catchBelow) continue;
-        // These marks sit inside the platform face; the unbroken landing line
-        // remains at collision y. Only edges opening onto uncaught falls are marked.
-        const inset = side < 0 ? p.x + 3 : p.x + p.width - 21;
-        if (theme === 'citadel') {
-          stroke([inset + 3, p.y + 9, inset + 8, p.y + p.height - 4], '#392e3e99', 2);
-          stroke([inset + 10, p.y + 10, inset + 14, p.y + p.height - 3], '#d6a36f99', 2);
-          stroke([edge - side * 2, p.y + 6, edge - side * 2, p.y + p.height - 5], '#e8b783b3', 2);
-        } else {
-          const markerY = p.y + 7, markerH = p.height - 10;
-          box(inset, markerY, 18, markerH, '#192833');
-          ctx.save(); ctx.beginPath(); ctx.rect(inset, markerY, 18, markerH); ctx.clip();
-          for (let stripe = -8; stripe < 23; stripe += 9) {
-            stroke([inset + stripe, markerY + markerH, inset + stripe + 8, markerY], theme === 'starship' ? '#d5b775' : '#ce9e69', 4);
-          }
-          ctx.restore();
-          if (theme === 'starship') box(edge - side * 4 - 1, p.y + 2, 2, 3, '#edb18a');
+    if (theme === 'training' && p.id === 'main') {
+      // 主平台顶部每隔 80 px 刻一条精准测距刻度线
+      for (let x = p.x + 20; x <= p.x + p.width - 20; x += 80) {
+        const major = Math.abs(x - 640) % 160 === 0;
+        stroke([x, p.y + 1, x, p.y + (major ? 10 : 6)], major ? '#eef8ccaa' : '#96b38566', major ? 1.5 : 1);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? p.x : p.x + p.width;
+      const probe = edge + side * Math.min(24, p.width * 0.1);
+      const catchBelow = map.platforms.some((q) => q.y > p.y && q.x <= probe && q.x + q.width >= probe);
+      if (catchBelow) continue;
+      // These marks sit inside the platform face; the unbroken landing line
+      // remains at collision y. Only edges opening onto uncaught falls are marked.
+      const inset = side < 0 ? p.x + 3 : p.x + p.width - 21;
+      if (theme === 'citadel') {
+        stroke([inset + 3, p.y + 9, inset + 8, p.y + p.height - 4], '#392e3e99', 2);
+        stroke([inset + 10, p.y + 10, inset + 14, p.y + p.height - 3], '#d6a36f99', 2);
+        stroke([edge - side * 2, p.y + 6, edge - side * 2, p.y + p.height - 5], '#e8b783b3', 2);
+      } else {
+        const markerY = p.y + 7, markerH = p.height - 10;
+        box(inset, markerY, 18, markerH, '#192833');
+        ctx.save(); ctx.beginPath(); ctx.rect(inset, markerY, 18, markerH); ctx.clip();
+        for (let stripe = -8; stripe < 23; stripe += 9) {
+          stroke([inset + stripe, markerY + markerH, inset + stripe + 8, markerY], theme === 'starship' ? '#d5b775' : theme === 'training' ? '#d6bc5c' : '#ce9e69', 4);
         }
+        ctx.restore();
+        if (theme === 'starship' || theme === 'training') box(edge - side * 4 - 1, p.y + 2, 2, 3, '#edb18a');
       }
     }
   }

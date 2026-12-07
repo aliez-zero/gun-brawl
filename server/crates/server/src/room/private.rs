@@ -1,9 +1,10 @@
 //! Connection-owned matches configure the same simulation and snapshot clock as public rooms.
 
 use bytes::Bytes;
+use gunbrawl_bot::BotController;
 use gunbrawl_content::Content;
-use gunbrawl_core::training::TASK_MASK;
-use gunbrawl_core::types::{Control, GameMode, MapDef};
+use gunbrawl_core::training::{DummyMode, TASK_MASK};
+use gunbrawl_core::types::{Control, Difficulty, GameMode, MapDef};
 use gunbrawl_proto::{
     PrivateAction, PrivateMatch, PHASE_COUNTDOWN, PHASE_PAUSED, PHASE_PLAYING, SLOT_BOT,
     SLOT_DUMMY, SLOT_EXTERNAL, SLOT_HUMAN,
@@ -244,14 +245,24 @@ impl Room {
                 .weapon_id(&weapon)
                 .is_some_and(|weapon| simulation.select_training_weapon(weapon)),
             PrivateAction::SetDummy { moving } => {
-                if let Some(training) = &mut simulation.training {
-                    let changed = training.dummy_moving != moving;
-                    training.dummy_moving = moving;
-                    changed
+                let mode = if moving {
+                    DummyMode::Patrol
                 } else {
-                    false
-                }
+                    DummyMode::Static
+                };
+                self.sync_training_dummy_bot(&simulation, mode);
+                simulation.set_training_dummy_mode(mode)
             }
+            PrivateAction::TrainingRange { command, value } => match command {
+                1 => {
+                    let mode = DummyMode::from_u8(value);
+                    self.sync_training_dummy_bot(&simulation, mode);
+                    simulation.set_training_dummy_mode(mode)
+                }
+                2 => simulation.place_training_dummy(value),
+                3 => simulation.spawn_training_drop(),
+                _ => false,
+            },
             PrivateAction::External { .. } => {
                 if let Some(external) = &mut self.external {
                     external.sync(&simulation.state);
@@ -269,5 +280,22 @@ impl Room {
             self.tick = self.tick.wrapping_add(1);
         }
         self.simulation = Some(simulation);
+    }
+
+    fn sync_training_dummy_bot(
+        &mut self,
+        simulation: &gunbrawl_core::simulation::Simulation,
+        mode: DummyMode,
+    ) {
+        for (index, actor) in simulation.state.actors.iter().enumerate() {
+            if actor.config.control != Control::Dummy {
+                continue;
+            }
+            if let Some(slot) = self.bots.get_mut(index) {
+                *slot = (mode == DummyMode::Combat).then(|| {
+                    BotController::new(Difficulty::Normal, self.seed.wrapping_add(index as u32))
+                });
+            }
+        }
     }
 }

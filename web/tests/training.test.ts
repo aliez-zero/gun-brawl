@@ -5,7 +5,7 @@ import { BattleSimulation } from './reference/core/BattleSimulation';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import { TrainingSystem } from './reference/systems/TrainingSystem';
-import { TRAINING_CATEGORIES, nextTrainingWeaponForSlot, resolveTrainingCategory } from '../src/ui/training/TrainingDock';
+import { TRAINING_CATEGORIES, nextTrainingWeaponForSlot, renderArmoryDrawerContent, resolveTrainingCategory } from '../src/ui/training/TrainingDock';
 import { TrainingTelemetry } from '../src/ui/training/TrainingTelemetry';
 
 function training(): BattleSimulation {
@@ -176,5 +176,15 @@ describe('T08 training hotbar', () => {
     const afterSwitch = telemetry.observe(simulation.state);
     expect(afterSwitch.weaponId).toBe('kar98k');
     expect(afterSwitch.bestPushPx).toBe(0);
+
+    // 训练模式下假人进入 respawning 也应准确计为一次击出（兼容服务端不递增 falls 的行为）
+    dummy!.status = 'respawning';
+    const afterRingout = telemetry.observe(simulation.state);
+    expect(afterRingout.ringouts).toBe(1);
+
+    // 军械库抽屉应列出全部 21 把具体武器卡片
+    const drawerHtml = renderArmoryDrawerContent('awm');
+    const cardCount = (drawerHtml.match(/data-action="armory-pick"/g) ?? []).length;
+    expect(cardCount).toBe(21);
   });
 });

@@ -59,6 +59,9 @@ export interface UIActions {
   startCustom: (settings: CustomMatchSettings) => void;
   resetTraining: () => void;
   setDummyMoving: (value: boolean) => void;
+  setTrainingDummyMode: (mode: number) => void;
+  placeTrainingDummy: (preset: number) => void;
+  spawnTrainingDrop: () => void;
   selectTrainingWeapon: (weaponId: WeaponId) => void;
   refillTraining: () => void;
   startTrainingWeapon: (weaponId: WeaponId) => void;
@@ -190,6 +193,43 @@ export class GameUI {
         button.blur();
         return;
       }
+      if (action === 'dummy-mode-cycle') {
+        this.actions.setTrainingDummyMode(this.hud.cycleDummyMode());
+        button.blur();
+        return;
+      }
+      if (action === 'training-place') {
+        const preset = Number(button.dataset.preset ?? '1');
+        this.hud.resetTelemetry();
+        this.actions.placeTrainingDummy(Number.isFinite(preset) ? preset : 1);
+        button.blur();
+        return;
+      }
+      if (action === 'training-drop') {
+        this.actions.spawnTrainingDrop();
+        button.blur();
+        return;
+      }
+      if (action === 'toggle-armory') {
+        this.hud.toggleArmory();
+        button.blur();
+        return;
+      }
+      if (action === 'close-armory') {
+        this.hud.toggleArmory(false);
+        button.blur();
+        return;
+      }
+      if (action === 'armory-pick') {
+        const weaponId = button.dataset.weapon as WeaponId;
+        if (weaponId) {
+          this.hud.trainingWeapon = weaponId;
+          this.actions.selectTrainingWeapon(weaponId);
+          this.hud.toggleArmory(false);
+        }
+        button.blur();
+        return;
+      }
       if (action === 'toggle-training-tasks') {
         this.hud.toggleTrainingTasks();
         button.blur();
@@ -305,8 +345,19 @@ export class GameUI {
       if (event.target instanceof Element && event.target.closest('#custom-form')) refreshCustomValidation(this.overlay);
     }, { signal: this.listeners.signal });
     window.addEventListener('keydown', this.captureBinding, { capture: true, signal: this.listeners.signal });
+    window.addEventListener('keydown', (event) => {
+      if (this.pendingBinding || event.repeat) return;
+      if (event.code === 'Tab' && this.overlay.querySelector('#training-armory-drawer') && !this.overlay.querySelector('.dialog')) {
+        event.preventDefault();
+        this.hud.toggleArmory();
+      } else if (event.code === 'Escape' && this.hud.isArmoryOpen()) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        this.hud.toggleArmory(false);
+      }
+    }, { capture: true, signal: this.listeners.signal });
     root.addEventListener('keydown', (event) => {
-      const dialog = this.overlay.querySelector<HTMLElement>('[role="dialog"]');
+      const dialog = this.overlay.querySelector<HTMLElement>('.dialog[role="dialog"]');
       if (!dialog || event.key !== 'Tab') return;
       const controls = [...dialog.querySelectorAll<HTMLElement>('button:not([disabled]), input, select, [tabindex="0"]')];
       const first = controls[0];
@@ -359,7 +410,7 @@ export class GameUI {
     const descriptions: Record<GameMode, string> = {
       'duel-ai': '和 AI 过过招，练一手漂亮的击退。',
       'local-duel': '叫上身边的朋友，一块键盘决胜负。',
-      training: '没有时间限制，找回跳跃和开火的手感。',
+      training: '全息战术靶场：4 种假人模式、一键摆距、21 枪军械库与实时推距测算。',
       custom: '自选地图、人数、AI 难度、生命、时限与武器池。',
       campaign: '六关连续挑战；通关解锁下一关并记录最佳成绩。',
     };

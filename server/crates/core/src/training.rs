@@ -11,9 +11,30 @@ const HIT: u8 = 1 << 3;
 const RINGOUT: u8 = 1 << 4;
 const BOMB: u8 = 1 << 5;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DummyMode {
+    Static = 0,
+    #[default]
+    Patrol = 1,
+    Evade = 2,
+    Combat = 3,
+}
+
+impl DummyMode {
+    pub fn from_u8(value: u8) -> Self {
+        match value {
+            0 => Self::Static,
+            2 => Self::Evade,
+            3 => Self::Combat,
+            _ => Self::Patrol,
+        }
+    }
+}
+
 pub struct Training {
     pub completed: u8,
     pub dummy_moving: bool,
+    pub dummy_mode: DummyMode,
     move_time: f64,
 }
 
@@ -22,12 +43,21 @@ impl Default for Training {
         Self {
             completed: 0,
             dummy_moving: true,
+            dummy_mode: DummyMode::Patrol,
             move_time: 0.0,
         }
     }
 }
 
 impl Training {
+    pub fn set_dummy_mode(&mut self, mode: DummyMode) -> bool {
+        let moving = mode != DummyMode::Static;
+        let changed = self.dummy_mode != mode || self.dummy_moving != moving;
+        self.dummy_mode = mode;
+        self.dummy_moving = moving;
+        changed
+    }
+
     pub(crate) fn observe(
         &mut self,
         state: &MatchState,

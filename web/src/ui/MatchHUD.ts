@@ -4,7 +4,8 @@ import type { MatchState, WeaponId } from '../game/core/types';
 import { createWeaponIconCanvas } from '../presentation/WeaponArt';
 import { escapeLabel, formatTime } from './format';
 import {
-  formatTelemetryHtml, renderTrainingOverlay, renderVariantButtons, resolveTrainingCategory,
+  DUMMY_MODE_LABELS, formatTelemetryHtml, renderArmoryDrawerContent, renderTrainingOverlay,
+  renderVariantButtons, resolveTrainingCategory, type TrainingDummyMode,
 } from './training/TrainingDock';
 import { TrainingTelemetry } from './training/TrainingTelemetry';
 
@@ -18,8 +19,10 @@ export class MatchHUD {
   private readonly weaponIcons = new Map<string, WeaponId>();
   private trainingDummyMoving = true;
   private requestedDummyMoving: boolean | null = null;
+  private dummyMode: TrainingDummyMode = 1;
   private tasksCollapsed: boolean | null = null;
   private dockCollapsed = false;
+  private armoryOpen = false;
   private lastMatchId: string | undefined;
   private lastDockWeapon: WeaponId | null = null;
   private lastTelemetryHtml = '';
@@ -36,6 +39,8 @@ export class MatchHUD {
     if (this.lastMatchId !== state.config.matchId) {
       this.lastMatchId = state.config.matchId;
       this.tasksCollapsed = null;
+      this.armoryOpen = false;
+      this.dummyMode = state.training?.dummyMoving === false ? 0 : 1;
       this.telemetry.resetAll();
     }
     if (state.config.mode === 'training' && state.training) {
@@ -55,9 +60,10 @@ export class MatchHUD {
       </div>
       <div class="countdown" aria-live="polite" hidden><small>准备就绪</small><strong></strong><span>保持移动，远离边缘。</span></div>
       <div class="spectator-banner" id="spectator-banner" hidden><small>SPECTATING</small><strong>本地玩家已出局 · 观战中</strong><span>本局结束后可重赛或返回菜单</span></div>
-      ${state.config.mode === 'training' && state.training ? renderTrainingOverlay(state, showIntro, this.tasksCollapsed ?? false, this.dockCollapsed) : ''}`;
+      ${state.config.mode === 'training' && state.training ? renderTrainingOverlay(state, showIntro, this.tasksCollapsed ?? false, this.dockCollapsed, this.dummyMode, this.armoryOpen) : ''}`;
     this.trainingDummyMoving = state.training?.dummyMoving ?? true;
     this.requestedDummyMoving = null;
+    this.paintEmbeddedWeaponIcons(this.overlay);
     this.update(state);
   }
 
@@ -103,13 +109,21 @@ export class MatchHUD {
           }
         }
       }
+      const done = state.training.completedTasks.length;
       const progress = this.overlay.querySelector<HTMLElement>('#training-progress');
-      if (progress) progress.textContent = `${state.training.completedTasks.length}/6`;
+      if (progress) progress.textContent = `${done}/${TRAINING_TASKS.length}`;
+      const fill = this.overlay.querySelector<HTMLElement>('#training-progress-fill');
+      if (fill) fill.style.width = `${Math.round((done / TRAINING_TASKS.length) * 100)}%`;
       for (const task of TRAINING_TASKS) {
         this.overlay.querySelector(`[data-training-task="${task.id}"]`)?.classList.toggle('done', state.training.completed[task.id]);
       }
       this.trainingDummyMoving = state.training.dummyMoving;
       if (this.trainingDummyMoving === this.requestedDummyMoving) this.requestedDummyMoving = null;
+      if (!this.trainingDummyMoving && this.requestedDummyMoving === null && this.dummyMode !== 0) {
+        this.dummyMode = 0;
+      } else if (this.trainingDummyMoving && this.requestedDummyMoving === null && this.dummyMode === 0) {
+        this.dummyMode = 1;
+      }
       this.updateDummyButton();
     }
     const countdown = this.overlay.querySelector<HTMLElement>('.countdown');
@@ -127,8 +141,33 @@ export class MatchHUD {
   toggleDummy(): boolean {
     const moving = !(this.requestedDummyMoving ?? this.trainingDummyMoving);
     this.requestedDummyMoving = moving;
+    this.dummyMode = moving ? 1 : 0;
     this.updateDummyButton();
     return moving;
+  }
+
+  cycleDummyMode(): TrainingDummyMode {
+    this.dummyMode = ((this.dummyMode + 1) % 4) as TrainingDummyMode;
+    this.requestedDummyMoving = this.dummyMode !== 0;
+    this.updateDummyButton();
+    return this.dummyMode;
+  }
+
+  toggleArmory(force?: boolean): boolean {
+    const drawer = this.overlay.querySelector<HTMLElement>('#training-armory-drawer');
+    if (!drawer) return false;
+    this.armoryOpen = force ?? !this.armoryOpen;
+    drawer.hidden = !this.armoryOpen;
+    drawer.classList.toggle('open', this.armoryOpen);
+    if (this.armoryOpen) {
+      drawer.innerHTML = renderArmoryDrawerContent(this.trainingWeapon);
+      this.paintEmbeddedWeaponIcons(drawer);
+    }
+    return this.armoryOpen;
+  }
+
+  isArmoryOpen(): boolean {
+    return this.armoryOpen && Boolean(this.overlay.querySelector('#training-armory-drawer:not([hidden])'));
   }
 
   toggleTrainingTasks(): void {
@@ -166,13 +205,39 @@ export class MatchHUD {
       button.classList.toggle('active', button.dataset.family === category.family);
     }
     const variants = this.overlay.querySelector<HTMLElement>('#training-variants');
-    if (variants) variants.innerHTML = renderVariantButtons(weaponId);
+    if (variants) {
+      variants.innerHTML = renderVariantButtons(weaponId);
+      this.paintEmbeddedWeaponIcons(variants);
+    }
+    if (this.armoryOpen) {
+      const drawer = this.overlay.querySelector<HTMLElement>('#training-armory-drawer');
+      if (drawer && !drawer.hidden) {
+        drawer.innerHTML = renderArmoryDrawerContent(weaponId);
+        this.paintEmbeddedWeaponIcons(drawer);
+      }
+    }
   }
 
   private updateDummyButton(): void {
-    const button = this.overlay.querySelector<HTMLElement>('[data-action="dummy-toggle"]');
-    const label = (this.requestedDummyMoving ?? this.trainingDummyMoving) ? '假人：移动中' : '假人：静止';
-    if (button && button.textContent !== label) button.textContent = label;
+    const button = this.overlay.querySelector<HTMLElement>('[data-action="dummy-mode-cycle"]');
+    const labelEl = this.overlay.querySelector<HTMLElement>('#dummy-mode-label');
+    const meta = DUMMY_MODE_LABELS[this.dummyMode];
+    if (labelEl && labelEl.textContent !== meta.label) labelEl.textContent = meta.label;
+    if (button) {
+      button.className = `dock-tool-mode mode-${meta.badge}`;
+      button.title = `${meta.label}：${meta.hint}（点击切换下一种假人行为）`;
+    }
+  }
+
+  private paintEmbeddedWeaponIcons(container: ParentNode): void {
+    for (const canvas of container.querySelectorAll<HTMLCanvasElement>('canvas[data-weapon-icon]')) {
+      const id = canvas.dataset.weaponIcon as WeaponId | undefined;
+      if (!id) continue;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) continue;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(createWeaponIconCanvas(id), 0, 0, canvas.width, canvas.height);
+    }
   }
 
   private drawWeaponIcon(actorId: string, weaponId: WeaponId): void {

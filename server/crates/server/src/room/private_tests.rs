@@ -837,3 +837,83 @@ fn sniper_hits_point_blank_and_vertical_graze_without_hitting_behind() {
         state_graze.actors[1].impulse.x
     );
 }
+
+#[test]
+fn training_range_supports_distance_presets_immediate_drop_and_four_dummy_modes() {
+    let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
+    advance(&mut room, 182);
+
+    // 1. 一键摆距（近 180 / 中 420 / 远 740），不触发倒计时且清空冲量
+    for (preset, expected_gap) in [(0_u8, 180.0_f64), (1, 420.0), (2, 740.0)] {
+        control(
+            &mut room,
+            PrivateAction::TrainingRange {
+                command: 2,
+                value: preset,
+            },
+        );
+        let state = &room.simulation.as_ref().unwrap().state;
+        assert_eq!(state.phase, gunbrawl_core::types::MatchPhase::Playing);
+        let gap = (state.actors[1].position.x - state.actors[0].position.x).abs();
+        assert!(
+            (gap - expected_gap).abs() < 1.0,
+            "preset {preset} expected gap {expected_gap}, got {gap}"
+        );
+    }
+
+    // 2. 一键空投立即生成补给箱
+    control(
+        &mut room,
+        PrivateAction::TrainingRange {
+            command: 3,
+            value: 0,
+        },
+    );
+    assert!(
+        !room.simulation.as_ref().unwrap().state.drops.is_empty(),
+        "immediate training drop should spawn a crate"
+    );
+
+    // 3. 切换跳台身法靶（2）后假人会主动离地跳跃
+    control(
+        &mut room,
+        PrivateAction::TrainingRange {
+            command: 1,
+            value: 2,
+        },
+    );
+    let mut jumped = false;
+    for _ in 0..110 {
+        room.step();
+        if room.simulation.as_ref().unwrap().state.actors[1]
+            .grounded_on
+            .is_none()
+        {
+            jumped = true;
+            break;
+        }
+    }
+    assert!(jumped, "evade dummy mode should jump periodically");
+
+    // 4. 切换实战对枪靶（3）启用内置 Bot，切回静止靶（0）停止移动并关闭 Bot
+    control(
+        &mut room,
+        PrivateAction::TrainingRange {
+            command: 1,
+            value: 3,
+        },
+    );
+    assert!(
+        room.bots[1].is_some(),
+        "combat dummy mode should attach bot"
+    );
+    control(
+        &mut room,
+        PrivateAction::TrainingRange {
+            command: 1,
+            value: 0,
+        },
+    );
+    assert!(room.bots[1].is_none(), "static dummy mode should clear bot");
+    assert!(!snapshot(&room).dummy_moving);
+}

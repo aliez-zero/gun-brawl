@@ -7,6 +7,7 @@ import type { BattleEvent, CharacterAppearance, HumanSlot, MapDefinition, MatchS
 import { KeyboardInput } from '../presentation/KeyboardInput';
 import { ArenaRenderer } from '../presentation/ArenaRenderer';
 import { FieldLayer } from '../presentation/FieldLayer';
+import { TrainingOverlayLayer } from '../presentation/TrainingOverlayLayer';
 import { WeaponLayer } from '../presentation/WeaponLayer';
 import type { NetMatchSource } from '../net/NetMatchSource';
 import { netStats } from '../net/NetStats';
@@ -29,6 +30,7 @@ export class ArenaScene extends Phaser.Scene {
   private arenaView!: ArenaRenderer;
   private weaponView!: WeaponLayer;
   private fieldView!: FieldLayer;
+  private trainingView!: TrainingOverlayLayer;
 
   constructor(
     private readonly callbacks: ArenaCallbacks,
@@ -40,6 +42,7 @@ export class ArenaScene extends Phaser.Scene {
     this.arenaView = new ArenaRenderer(this);
     this.weaponView = new WeaponLayer(this);
     this.fieldView = new FieldLayer(this);
+    this.trainingView = new TrainingOverlayLayer(this);
     this.keyboard = new KeyboardInput(this.callbacks.onPause, this.bindings);
     let cleaned = false;
     const cleanup = (): void => {
@@ -47,6 +50,7 @@ export class ArenaScene extends Phaser.Scene {
       cleaned = true;
       this.externalAI?.destroy();
       this.keyboard.destroy();
+      this.trainingView.destroy();
       this.fieldView.destroy();
       this.weaponView.destroy();
       this.arenaView.destroy();
@@ -72,12 +76,14 @@ export class ArenaScene extends Phaser.Scene {
     this.keyboard.clear();
     this.weaponView.reset();
     this.fieldView.reset();
+    this.trainingView.reset();
     this.arenaView.reset();
   }
 
   setMenuPreview(map: MapDefinition, looks: Record<HumanSlot, CharacterAppearance>): void {
     this.weaponView.reset();
     this.fieldView.reset();
+    this.trainingView.reset();
     this.arenaView.setMenuPreview(map, looks);
   }
 
@@ -110,6 +116,9 @@ export class ArenaScene extends Phaser.Scene {
   setReducedMotion(value: boolean): void { this.arenaView.reducedMotion = value; }
   resetTraining(): void { this.source?.resetTraining(); this.keyboard.clear(); }
   setDummyMoving(value: boolean): void { this.source?.setDummyMoving(value); }
+  setTrainingDummyMode(mode: number): void { this.source?.setTrainingDummyMode(mode); }
+  placeTrainingDummy(preset: number): void { this.source?.placeTrainingDummy(preset); }
+  spawnTrainingDrop(): void { this.source?.spawnTrainingDrop(); }
   selectTrainingWeapon(slotOrId: number | WeaponId): boolean { return this.source?.selectTrainingWeapon(slotOrId) ?? false; }
   get matchState(): Readonly<MatchState> | null { return this.source?.state ?? null; }
 
@@ -121,6 +130,7 @@ export class ArenaScene extends Phaser.Scene {
       this.arenaView.draw(null, 0, delta / 1000);
       this.weaponView.draw(null, 0);
       this.fieldView.draw(null, 0, delta / 1000);
+      this.trainingView.draw(null, 0, delta / 1000);
     }
   }
 
@@ -139,10 +149,12 @@ export class ArenaScene extends Phaser.Scene {
     this.externalAI?.update();
     this.arenaView.handle(events);
     this.fieldView.handle(events);
+    this.trainingView.handle(events, source.state);
     for (const event of events) this.soundEffects.play(event);
     this.arenaView.draw(source.state, source.alpha, delta / 1000, source.localPoses);
     this.weaponView.draw(source.state, source.alpha, this.arenaView.weaponMounts, source.localPoses);
     this.fieldView.draw(source.state, source.alpha, delta / 1000);
+    this.trainingView.draw(source.state, source.alpha, delta / 1000, source.localPoses);
     this.callbacks.onFrame(source.state);
     if (events.length) this.callbacks.onEvents(events);
   }

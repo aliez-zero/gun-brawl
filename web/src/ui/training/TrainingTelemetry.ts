@@ -7,13 +7,14 @@ export interface TrainingTelemetrySnapshot {
   lastPushPx: number;
   bestPushPx: number;
   activePushPx: number;
+  lastImpulse: number;
 }
 
 const IMPULSE_TRIGGER = 40;
 const IMPULSE_SETTLE = 25;
 
 /**
- * 纯只读训练场击退测距器：监测训练假人受击后的实际水平推距，不修改任何核心模拟状态。
+ * 纯只读训练场击退测距器：监测训练假人受击后的实际水平推距与击出次数，不修改任何核心模拟状态。
  */
 export class TrainingTelemetry {
   private weaponId: WeaponId = 'pistol';
@@ -22,6 +23,7 @@ export class TrainingTelemetry {
   private lastPushPx = 0;
   private bestPushPx = 0;
   private activePushPx = 0;
+  private lastImpulse = 0;
   private tracking = false;
   private originX = 0;
   private lastHitAt: number | null = null;
@@ -34,6 +36,7 @@ export class TrainingTelemetry {
     this.lastPushPx = 0;
     this.bestPushPx = 0;
     this.activePushPx = 0;
+    this.lastImpulse = 0;
     this.tracking = false;
     this.lastHitAt = null;
   }
@@ -42,6 +45,7 @@ export class TrainingTelemetry {
     this.reset(weaponId);
     this.ringouts = 0;
     this.lastDummyFalls = 0;
+    this.lastDummyStatus = 'alive';
   }
 
   observe(state: Readonly<MatchState>): TrainingTelemetrySnapshot {
@@ -59,25 +63,32 @@ export class TrainingTelemetry {
     }
 
     if (dummy) {
-      // 假人出界计一次击出并结算当前追踪推距
+      let countedRingout = false;
+      // 1. 通过 falls 统计（本地参考引擎）
       if (dummy.stats.falls > this.lastDummyFalls) {
         this.ringouts += dummy.stats.falls - this.lastDummyFalls;
         this.lastDummyFalls = dummy.stats.falls;
+        countedRingout = true;
         if (this.tracking) {
           this.commitPush();
           this.tracking = false;
         }
       } else if (dummy.stats.falls < this.lastDummyFalls) {
-        // 训练重置导致 falls 归零
         this.lastDummyFalls = dummy.stats.falls;
         this.tracking = false;
         this.activePushPx = 0;
       }
 
       if (dummy.status !== 'alive') {
-        if (this.lastDummyStatus === 'alive' && this.tracking) {
-          this.commitPush();
-          this.tracking = false;
+        // 2. 训练模式下 Rust 权威服不累加 falls，通过 alive -> respawning 状态跳变精准计数
+        if (this.lastDummyStatus === 'alive') {
+          if (!countedRingout && dummy.status === 'respawning') {
+            this.ringouts += 1;
+          }
+          if (this.tracking) {
+            this.commitPush();
+            this.tracking = false;
+          }
         }
         this.lastDummyStatus = dummy.status;
         return this.snapshot();
@@ -97,6 +108,7 @@ export class TrainingTelemetry {
       if (newHit) {
         this.lastHitAt = hitAt;
         this.hits += 1;
+        if (impulseMag > 1) this.lastImpulse = Math.round(impulseMag);
         if (!this.tracking) {
           this.tracking = true;
           this.originX = dummy.position.x;
@@ -108,9 +120,11 @@ export class TrainingTelemetry {
         this.originX = dummy.position.x;
         this.activePushPx = 0;
         this.hits += 1;
+        this.lastImpulse = Math.round(impulseMag);
       }
 
       if (this.tracking) {
+        if (impulseMag > this.lastImpulse) this.lastImpulse = Math.round(impulseMag);
         const delta = Math.abs(dummy.position.x - this.originX);
         if (delta > this.activePushPx) {
           this.activePushPx = delta;
@@ -134,6 +148,7 @@ export class TrainingTelemetry {
       lastPushPx: Math.round(this.lastPushPx),
       bestPushPx: Math.round(this.bestPushPx),
       activePushPx: Math.round(this.activePushPx),
+      lastImpulse: Math.round(this.lastImpulse),
     };
   }
 

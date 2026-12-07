@@ -101,6 +101,9 @@ export class GameApplication {
       startCustom: (settings) => this.startCustom(settings),
       resetTraining: () => { this.arena.resetTraining(); },
       setDummyMoving: (value) => { this.arena.setDummyMoving(value); },
+      setTrainingDummyMode: (mode) => { this.arena.setTrainingDummyMode(mode); },
+      placeTrainingDummy: (preset) => { this.arena.placeTrainingDummy(preset); },
+      spawnTrainingDrop: () => { this.arena.spawnTrainingDrop(); },
       selectTrainingWeapon: (weaponId) => { this.arena.selectTrainingWeapon(weaponId); },
       refillTraining: () => {
         const human = this.arena.matchState?.actors.find((actor) => actor.config.control === 'human');

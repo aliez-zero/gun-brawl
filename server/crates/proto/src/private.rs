@@ -46,4 +46,12 @@ pub enum PrivateAction {
         input: InputFrame,
         intent: u8,
     },
+    /// Extended training range controls:
+    /// - command 1: set dummy mode (0 static, 1 patrol, 2 evade/jump, 3 combat bot)
+    /// - command 2: place dummy at preset distance (0 near 180px, 1 mid 420px, 2 far 740px)
+    /// - command 3: spawn a supply drop immediately
+    TrainingRange {
+        command: u8,
+        value: u8,
+    },
 }
