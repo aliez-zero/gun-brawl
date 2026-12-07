@@ -41,16 +41,16 @@ export const BASIC_PISTOL: WeaponDefinition = {
 
 export const SMG: WeaponDefinition = {
   id: 'smg', name: '冲锋枪', tier: 'standard', interval: 0.06,
-  projectileSpeed: 1620, range: 865, knockback: 108, recoil: 6,
+  projectileSpeed: 1620, range: 865, knockback: 138, recoil: 6,
   maxAmmo: 35, reserveAmmo: 140, reloadTime: 1.15, mobility: 0.89,
-  pellets: 1, spreadRadians: 0,
+  pellets: 1, spreadRadians: 0, impulseCap: 1150,
 };
 
 export const RIFLE: WeaponDefinition = {
   id: 'rifle', name: '突击步枪', tier: 'standard', interval: 0.12,
-  projectileSpeed: 2100, range: 960, knockback: 190, recoil: 15,
+  projectileSpeed: 2150, range: 970, knockback: 270, recoil: 15,
   maxAmmo: 32, reserveAmmo: 96, reloadTime: 1.4, mobility: 0.84,
-  pellets: 1, spreadRadians: 0,
+  pellets: 1, spreadRadians: 0, impulseCap: 1250,
 };
 
 export const SHOTGUN: WeaponDefinition = {
@@ -80,10 +80,10 @@ export const ROCKET: WeaponDefinition = {
 export const GATLING: WeaponDefinition = {
   id: 'gatling', name: '加特林', tier: 'ultimate', interval: 1 / 30,
   spinUpTime: 0.5, spinUpInterval: 0.12,
-  projectileSpeed: 2300, range: 960, knockback: 115, recoil: 18, recoilY: 1.5,
+  projectileSpeed: 2300, range: 960, knockback: 155, recoil: 18, recoilY: 1.5,
   maxAmmo: 300, reserveAmmo: 900, reloadTime: 2.0, mobility: 0.75,
   pellets: 1, spreadRadians: 1.5 * DEG,
-  impulseCap: 1550,
+  impulseCap: 1850,
 };
 
 /** Ultimate: anti-materiel rail cannon; 1.5x fastest sniper cadence, 3x standard heavy sniper power. */
@@ -123,38 +123,44 @@ export const DEAGLE: WeaponDefinition = {
 
 export const UMP45: WeaponDefinition = {
   id: 'ump45', name: 'UMP45', family: 'smg', tier: 'standard', grade: 'mid', interval: 0.06,
-  projectileSpeed: 1620, range: 865, knockback: 108, recoil: 6, recoilY: 1.8,
+  projectileSpeed: 1620, range: 865, knockback: 138, recoil: 6, recoilY: 1.8,
   maxAmmo: 35, reserveAmmo: 140, reloadTime: 1.15, mobility: 0.89, pellets: 1, spreadRadians: 0,
+  impulseCap: 1150,
 };
 
 export const VECTOR: WeaponDefinition = {
   id: 'vector', name: 'Vector', family: 'smg', tier: 'standard', grade: 'high', interval: 0.05,
-  projectileSpeed: 1580, range: 855, knockback: 95, recoil: 5, recoilY: 1.2,
+  projectileSpeed: 1580, range: 855, knockback: 122, recoil: 5, recoilY: 1.2,
   maxAmmo: 28, reserveAmmo: 112, reloadTime: 1.05, mobility: 0.88, pellets: 1, spreadRadians: 0,
+  impulseCap: 1200,
 };
 
 export const UZI: WeaponDefinition = {
   id: 'uzi', name: 'UZI', family: 'smg', tier: 'standard', grade: 'low', interval: 0.058,
-  projectileSpeed: 1500, range: 840, knockback: 100, recoil: 5, recoilY: 1.0,
+  projectileSpeed: 1500, range: 840, knockback: 125, recoil: 5, recoilY: 1.0,
   maxAmmo: 40, reserveAmmo: 160, reloadTime: 1.2, mobility: 0.91, pellets: 1, spreadRadians: 0,
+  impulseCap: 1100,
 };
 
 export const M416: WeaponDefinition = {
   id: 'm416', name: 'M416', family: 'rifle', tier: 'standard', grade: 'low', interval: 0.115,
-  projectileSpeed: 2050, range: 945, knockback: 175, recoil: 12, recoilY: 3.0,
+  projectileSpeed: 2050, range: 945, knockback: 245, recoil: 12, recoilY: 3.0,
   maxAmmo: 30, reserveAmmo: 90, reloadTime: 1.35, mobility: 0.86, pellets: 1, spreadRadians: 0,
+  impulseCap: 1200,
 };
 
 export const AKM: WeaponDefinition = {
   id: 'akm', name: 'AKM', family: 'rifle', tier: 'standard', grade: 'high', interval: 0.125,
-  projectileSpeed: 2100, range: 960, knockback: 210, recoil: 21, recoilY: 7.0,
+  projectileSpeed: 2100, range: 960, knockback: 300, recoil: 21, recoilY: 7.0,
   maxAmmo: 32, reserveAmmo: 96, reloadTime: 1.5, mobility: 0.83, pellets: 1, spreadRadians: 0,
+  impulseCap: 1300,
 };
 
 export const SCAR_L: WeaponDefinition = {
   id: 'scar-l', name: 'SCAR-L', family: 'rifle', tier: 'standard', grade: 'mid', interval: 0.12,
-  projectileSpeed: 2150, range: 970, knockback: 190, recoil: 15, recoilY: 4.5,
+  projectileSpeed: 2150, range: 970, knockback: 270, recoil: 15, recoilY: 4.5,
   maxAmmo: 35, reserveAmmo: 105, reloadTime: 1.4, mobility: 0.84, pellets: 1, spreadRadians: 0,
+  impulseCap: 1250,
 };
 
 export const S686: WeaponDefinition = {

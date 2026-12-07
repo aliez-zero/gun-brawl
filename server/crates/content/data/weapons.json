@@ -27,7 +27,7 @@
     "interval": 0.06,
     "projectileSpeed": 1620,
     "range": 865,
-    "knockback": 108,
+    "knockback": 138,
     "recoil": 6,
     "maxAmmo": 35,
     "reserveAmmo": 140,
@@ -35,6 +35,7 @@
     "mobility": 0.89,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1150,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -45,9 +46,9 @@
     "name": "突击步枪",
     "tier": "standard",
     "interval": 0.12,
-    "projectileSpeed": 2100,
-    "range": 960,
-    "knockback": 190,
+    "projectileSpeed": 2150,
+    "range": 970,
+    "knockback": 270,
     "recoil": 15,
     "maxAmmo": 32,
     "reserveAmmo": 96,
@@ -55,6 +56,7 @@
     "mobility": 0.84,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1250,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -138,7 +140,7 @@
     "spinUpInterval": 0.12,
     "projectileSpeed": 2300,
     "range": 960,
-    "knockback": 115,
+    "knockback": 155,
     "recoil": 18,
     "recoilY": 1.5,
     "maxAmmo": 300,
@@ -147,7 +149,7 @@
     "mobility": 0.75,
     "pellets": 1,
     "spreadRadians": 0.026179938779914945,
-    "impulseCap": 1550,
+    "impulseCap": 1850,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -261,7 +263,7 @@
     "interval": 0.06,
     "projectileSpeed": 1620,
     "range": 865,
-    "knockback": 108,
+    "knockback": 138,
     "recoil": 6,
     "recoilY": 1.8,
     "maxAmmo": 35,
@@ -270,6 +272,7 @@
     "mobility": 0.89,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1150,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -284,7 +287,7 @@
     "interval": 0.05,
     "projectileSpeed": 1580,
     "range": 855,
-    "knockback": 95,
+    "knockback": 122,
     "recoil": 5,
     "recoilY": 1.2,
     "maxAmmo": 28,
@@ -293,6 +296,7 @@
     "mobility": 0.88,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1200,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -307,7 +311,7 @@
     "interval": 0.058,
     "projectileSpeed": 1500,
     "range": 840,
-    "knockback": 100,
+    "knockback": 125,
     "recoil": 5,
     "recoilY": 1,
     "maxAmmo": 40,
@@ -316,6 +320,7 @@
     "mobility": 0.91,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1100,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -330,7 +335,7 @@
     "interval": 0.115,
     "projectileSpeed": 2050,
     "range": 945,
-    "knockback": 175,
+    "knockback": 245,
     "recoil": 12,
     "recoilY": 3,
     "maxAmmo": 30,
@@ -339,6 +344,7 @@
     "mobility": 0.86,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1200,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -353,7 +359,7 @@
     "interval": 0.125,
     "projectileSpeed": 2100,
     "range": 960,
-    "knockback": 210,
+    "knockback": 300,
     "recoil": 21,
     "recoilY": 7,
     "maxAmmo": 32,
@@ -362,6 +368,7 @@
     "mobility": 0.83,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1300,
     "muzzle": {
       "x": 30,
       "y": -43
@@ -376,7 +383,7 @@
     "interval": 0.12,
     "projectileSpeed": 2150,
     "range": 970,
-    "knockback": 190,
+    "knockback": 270,
     "recoil": 15,
     "recoilY": 4.5,
     "maxAmmo": 35,
@@ -385,6 +392,7 @@
     "mobility": 0.84,
     "pellets": 1,
     "spreadRadians": 0,
+    "impulseCap": 1250,
     "muzzle": {
       "x": 30,
       "y": -43
