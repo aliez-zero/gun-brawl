@@ -125,6 +125,7 @@ interface KeyboardPlayer {
   ackSlot: number;
   seq: number;
   pendingEdges: number;
+  pendingFire: boolean;
   sampled: ActorInput;
   prediction?: LocalPrediction;
 }
@@ -148,7 +149,7 @@ export class LocalPlayers {
       const prediction = predictor && handle != null ? new LocalPrediction(predictor, handle, actor, map) : undefined;
       if (prediction) this.poses.set(index, prediction.render);
       this.players.push({ index, keyboard: privateMatch ? actor.config.inputSlot : 1,
-        ackSlot: privateMatch ? index : shared!.index, seq: 0, pendingEdges: 0, sampled: idleInput(), prediction });
+        ackSlot: privateMatch ? index : shared!.index, seq: 0, pendingEdges: 0, pendingFire: false, sampled: idleInput(), prediction });
     });
   }
 
@@ -176,13 +177,18 @@ export class LocalPlayers {
       player.sampled = readHuman(player.keyboard);
       const edges = inputEdges(player.sampled);
       player.pendingEdges |= edges;
+      if (player.sampled.shootHeld) player.pendingFire = true;
       if (edges && !willStep) netStats.bufferedEdges++;
     }
     while (this.accumulator >= FIXED_STEP) {
       this.accumulator -= FIXED_STEP;
       for (const player of this.players) {
-        const frame = inputFrame(player.sampled, ++player.seq, tick, player.pendingEdges);
+        const input = player.pendingFire && !player.sampled.shootHeld
+          ? { ...player.sampled, shootHeld: true }
+          : player.sampled;
+        const frame = inputFrame(input, ++player.seq, tick, player.pendingEdges);
         player.pendingEdges = 0;
+        player.pendingFire = false;
         if (this.privateMatch) this.client.sendPrivateInput(player.index, [frame]);
         else this.client.sendInput([frame]);
         netStats.inputFrames++;
@@ -198,6 +204,7 @@ export class LocalPlayers {
     for (const player of this.players) {
       if (newMatch) player.seq = 0;
       player.pendingEdges = 0;
+      player.pendingFire = false;
       player.prediction?.reset();
     }
   }

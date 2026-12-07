@@ -368,6 +368,8 @@ pub struct Projectile {
     pub position: Vec2,
     pub previous: Vec2,
     pub origin: Option<Vec2>,
+    /// First-tick sweep start inset inside the barrel so point-blank enemies cannot slip behind the muzzle.
+    pub sweep_from: Option<Vec2>,
     pub direction: i8,
     pub velocity: Vec2,
     pub impulse: Vec2,

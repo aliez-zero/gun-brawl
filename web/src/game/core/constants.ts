@@ -44,6 +44,15 @@ export const BOMB = {
 /** 火箭筒爆炸对发射者自身仅造成轻微击退，避免近距离开火把自己炸出场外。 */
 export const ROCKET_SELF_IMPULSE_SCALE = 0.16;
 
+/** 子弹首帧扫掠起点相对射手中心的前移距离，消除贴脸（< 12 px）枪口越过敌方碰撞箱导致的穿模丢命中。 */
+export const MUZZLE_SWEEP_INSET = 6;
+
+/** 高速单发狙击/重炮触发垂直命中容错的最低弹速（px/s）。 */
+export const SNIPER_HITBOX_MIN_SPEED = 2800;
+
+/** 高速单发狙击/重炮对敌方受击箱上下各放宽的像素容错（实心墙体不放宽）。 */
+export const SNIPER_HITBOX_VERTICAL_PAD = 4;
+
 export function bombChainMultiplier(step: number, baseStep: number, decay: number = BOMB.chainDecay): number {
   let bonus = 0;
   let factor = 1;

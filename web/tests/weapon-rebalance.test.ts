@@ -240,4 +240,39 @@ describe('full-roster weapon rebalance & new mechanics', () => {
       expect(weights.get(high.id)!, `${family} high weight > ultimate`).toBeGreaterThan(weights.get('gatling')!);
     }
   });
+
+  it('hits point-blank enemies in front without misfiring onto enemies behind the shooter', () => {
+    for (const weaponId of ['awm', 'kar98k', 's686', 'akm'] as const) {
+      const front = setupLab(weaponId, 1000, 1004, 600);
+      front.sim.step(FIXED_STEP, new Map([[front.shooter.config.id, { ...idleInput(), shootHeld: true }]]));
+      const hits = front.sim.drainEvents().filter((event) => event.type === 'hit' && event.actorId === front.target.config.id);
+      expect(hits.length, `${weaponId} should hit enemy 4 px ahead`).toBeGreaterThan(0);
+
+      const behind = setupLab(weaponId, 1000, 980, 600);
+      behind.sim.step(FIXED_STEP, new Map([[behind.shooter.config.id, { ...idleInput(), shootHeld: true }]]));
+      const backHits = behind.sim.drainEvents().filter((event) => event.type === 'hit' && event.actorId === behind.target.config.id);
+      expect(backHits.length, `${weaponId} must not hit enemy 20 px behind`).toBe(0);
+    }
+  });
+
+  it('grants slight vertical forgiveness to hypervelocity sniper rounds without hitting far off-axis targets', () => {
+    // Target stands on floor y = 600 -> hitbox top is 548.
+    // Shooter at y = 588 (falls 0.5 px on tick 1 -> y = 588.5 -> muzzle y = 545.5, 2.5 px above target head -> within 4 px pad).
+    const graze = setupLab('awm', 1000, 1080, 600);
+    graze.shooter.position.y = 588;
+    graze.shooter.previous.y = 588;
+    graze.shooter.groundedOn = null;
+    graze.sim.step(FIXED_STEP, new Map([[graze.shooter.config.id, { ...idleInput(), shootHeld: true }]]));
+    const grazeHits = graze.sim.drainEvents().filter((event) => event.type === 'hit' && event.actorId === graze.target.config.id);
+    expect(grazeHits.length).toBeGreaterThan(0);
+
+    // Shooter at y = 578 (muzzle y = 535.5, 12.5 px above target head -> outside 4 px pad, must miss).
+    const farMiss = setupLab('awm', 1000, 1080, 600);
+    farMiss.shooter.position.y = 578;
+    farMiss.shooter.previous.y = 578;
+    farMiss.shooter.groundedOn = null;
+    farMiss.sim.step(FIXED_STEP, new Map([[farMiss.shooter.config.id, { ...idleInput(), shootHeld: true }]]));
+    const missHits = farMiss.sim.drainEvents().filter((event) => event.type === 'hit' && event.actorId === farMiss.target.config.id);
+    expect(missHits.length).toBe(0);
+  });
 });

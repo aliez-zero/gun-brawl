@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { presetAppearance } from '../content/appearances';
 import { TRAINING_ARENA } from '../content/maps';
 import { getWeapon, weaponBurstImpulse } from '../content/weapons';
+import { ACTOR_HEIGHT, ACTOR_WIDTH, SNIPER_HITBOX_MIN_SPEED, SNIPER_HITBOX_VERTICAL_PAD } from '../game/core/constants';
 import type { BattleEvent, CharacterAppearance, HumanSlot, MapDefinition, MatchState, Vec2, WeaponId } from '../game/core/types';
 import { colorCss } from './CharacterArt';
 import { trailStyle } from './ProjectileStyle';
@@ -12,7 +13,16 @@ import { HumanoidMotion, mountedWeaponMuzzle, previewHumanoidPose } from './char
 import type { HumanoidPose, WeaponMount } from './characters/HumanoidRig';
 import { HumanoidView } from './characters/HumanoidView';
 
-interface Effect extends Vec2 { life: number; kind: 'hit' | 'shot' | 'respawn'; weaponId?: WeaponId; actorId?: string; facing?: -1 | 1; placed?: boolean }
+interface Effect extends Vec2 {
+  life: number;
+  maxLife?: number;
+  kind: 'hit' | 'shot' | 'respawn' | 'tracer';
+  weaponId?: WeaponId;
+  actorId?: string;
+  facing?: -1 | 1;
+  placed?: boolean;
+  endX?: number;
+}
 interface CharacterView { rig?: HumanoidView; label: Phaser.GameObjects.Text }
 
 export class ArenaRenderer {
@@ -79,6 +89,20 @@ export class ArenaRenderer {
     for (const event of events) {
       if (event.type === 'hit' || event.type === 'shot' || event.type === 'respawn') {
         this.effects.push({ ...event.position, life: 0.2, kind: event.type, ...(event.type === 'shot' ? { weaponId: event.weaponId, actorId: event.actorId } : {}) });
+      }
+      if (event.type === 'shot') {
+        const weaponId = event.weaponId ?? 'pistol';
+        const weapon = getWeapon(weaponId);
+        if (weapon.projectileSpeed >= SNIPER_HITBOX_MIN_SPEED && !weapon.explosion) {
+          this.effects.push({
+            ...event.position,
+            life: 0.13,
+            maxLife: 0.13,
+            kind: 'tracer',
+            weaponId,
+            actorId: event.actorId,
+          });
+        }
       }
       if (event.type === 'hit') this.hitAt.set(event.actorId, this.clock);
       if (event.type === 'shot' && !this.reducedMotion) {
@@ -250,23 +274,67 @@ export class ArenaRenderer {
       }
     }
     for (const effect of this.effects) {
-      if (effect.kind === 'shot' && !effect.placed) {
+      if ((effect.kind === 'shot' || effect.kind === 'tracer') && !effect.placed) {
         const actor = state.actors.find((entry) => entry.config.id === effect.actorId);
         if (actor) effect.facing = actor.facing;
         const mount = effect.actorId ? this.weaponMounts.get(effect.actorId) : undefined;
         if (mount && actor && actor.weapon.definition.id === (effect.weaponId ?? 'pistol')) {
           Object.assign(effect, mountedWeaponMuzzle(mount, effect.weaponId ?? 'pistol', actor.facing));
         }
+        if (effect.kind === 'tracer') {
+          effect.endX = this.resolveTracerEndX(state, effect);
+        }
         effect.placed = true;
       }
       if (!frozen) effect.life -= seconds;
-      const opacity = Math.max(0, effect.life / 0.2);
+      const maxLife = effect.maxLife ?? 0.2;
+      const opacity = Math.max(0, effect.life / maxLife);
+      if (effect.kind === 'tracer') {
+        this.drawTracer(g, effect, opacity);
+        continue;
+      }
       const radius = (1 - opacity) * (effect.kind === 'respawn' ? 45 : 20) + 3;
       g.lineStyle(2, effect.kind === 'hit' ? 0xffb595 : 0xffe7a3, opacity);
       if (effect.kind === 'shot') this.drawMuzzle(g, effect, opacity, radius);
       else g.strokeCircle(effect.x, effect.y, radius);
     }
     this.effects = this.effects.filter((effect) => effect.life > 0);
+  }
+
+  private resolveTracerEndX(state: Readonly<MatchState>, effect: Effect): number {
+    const dir = effect.facing ?? 1;
+    const weapon = getWeapon(effect.weaponId ?? 'sniper');
+    let bestDist = Math.min(weapon.range, state.config.map.width);
+    for (const platform of state.config.map.platforms) {
+      if (platform.kind !== 'solid') continue;
+      if (effect.y < platform.y || effect.y > platform.y + platform.height) continue;
+      const edgeX = dir > 0 ? platform.x : platform.x + platform.width;
+      const dist = (edgeX - effect.x) * dir;
+      if (dist > 0 && dist < bestDist) bestDist = dist;
+    }
+    const halfW = ACTOR_WIDTH / 2;
+    for (const actor of state.actors) {
+      if (actor.status !== 'alive' || actor.config.id === effect.actorId) continue;
+      const top = actor.position.y - ACTOR_HEIGHT - SNIPER_HITBOX_VERTICAL_PAD;
+      const bottom = actor.position.y + SNIPER_HITBOX_VERTICAL_PAD;
+      if (effect.y < top || effect.y > bottom) continue;
+      const edgeX = dir > 0 ? actor.position.x - halfW : actor.position.x + halfW;
+      const dist = (edgeX - effect.x) * dir;
+      if (dist > -ACTOR_WIDTH && dist < bestDist) bestDist = Math.max(24, dist);
+    }
+    return effect.x + dir * bestDist;
+  }
+
+  private drawTracer(g: Phaser.GameObjects.Graphics, effect: Effect, opacity: number): void {
+    const endX = effect.endX ?? effect.x;
+    if (Math.abs(endX - effect.x) < 4) return;
+    const isCannon = effect.weaponId === 'cannon';
+    const glowColor = isCannon ? 0xff4066 : 0xffd26a;
+    const coreColor = isCannon ? 0xffdce4 : 0xfff8dc;
+    g.lineStyle(isCannon ? 9 : 4.5, glowColor, opacity * (isCannon ? 0.42 : 0.28));
+    g.lineBetween(effect.x, effect.y, endX, effect.y);
+    g.lineStyle(isCannon ? 3.2 : 1.7, coreColor, opacity * 0.92);
+    g.lineBetween(effect.x, effect.y, endX, effect.y);
   }
 
   private drawMuzzle(g: Phaser.GameObjects.Graphics, effect: Effect, opacity: number, radius: number): void {

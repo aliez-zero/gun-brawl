@@ -16,13 +16,13 @@ pub fn dequantize_pos(value: i32) -> f32 {
     value as f32 / POS_SCALE
 }
 
-pub fn quantize_vel(value: f32) -> i16 {
+pub fn quantize_vel(value: f32) -> i32 {
     (value * VEL_SCALE)
         .round()
-        .clamp(i16::MIN as f32, i16::MAX as f32) as i16
+        .clamp(i32::MIN as f32, i32::MAX as f32) as i32
 }
 
-pub fn dequantize_vel(value: i16) -> f32 {
+pub fn dequantize_vel(value: i32) -> f32 {
     value as f32 / VEL_SCALE
 }
 
@@ -32,10 +32,10 @@ pub struct ActorSnap {
     pub id: u8,
     pub x: i32,
     pub y: i32,
-    pub vx: i16,
-    pub vy: i16,
-    pub impulse_x: i16,
-    pub impulse_y: i16,
+    pub vx: i32,
+    pub vy: i32,
+    pub impulse_x: i32,
+    pub impulse_y: i32,
     pub facing: i8,
     /// bit0 grounded, bit1-2 jumps remaining.
     pub flags: u8,
@@ -74,8 +74,8 @@ pub struct ProjSnap {
     pub weapon: u8,
     pub x: i32,
     pub y: i32,
-    pub vx: i16,
-    pub vy: i16,
+    pub vx: i32,
+    pub vy: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,8 +85,8 @@ pub struct BombSnap {
     pub x: i32,
     pub y: i32,
     pub fuse_ms: u16,
-    pub vx: i16,
-    pub vy: i16,
+    pub vx: i32,
+    pub vy: i32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

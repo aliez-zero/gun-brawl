@@ -228,6 +228,8 @@ export interface Projectile {
   previous: Vec2;
   /** Muzzle spawn point; keeps the visual trail from extending behind the barrel. */
   origin?: Vec2;
+  /** 首帧扫掠起点（位于射手身前、枪口之后），仅首帧生效并消耗，用于防止贴脸穿模丢伤害。 */
+  sweepFrom?: Vec2;
   direction: -1 | 1;
   velocity: Vec2;
   impulse: Vec2;

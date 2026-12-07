@@ -4,7 +4,10 @@ import type { LocalRenderPose } from './MatchSource';
 import { EVENT_SHOT, PHASE_PLAYING, type Snapshot } from './protocol';
 import { applyActorSnapshot, position, velocity } from './snapshotState';
 
-const REMOTE_DELAY_TICKS = 4;
+const PRIVATE_BASE_DELAY_TICKS = 1.5;
+const PUBLIC_BASE_DELAY_TICKS = 2;
+const MAX_REMOTE_DELAY_TICKS = 4;
+const IDEAL_SNAPSHOT_GAP_MS = 1000 / 30;
 const EXTRAPOLATION_TICKS = 2;
 const BUFFER_SIZE = 12;
 
@@ -71,17 +74,34 @@ export class SnapshotPlayback {
   private from?: Snapshot;
   private to?: Snapshot;
   private visible?: Snapshot;
+  private jitterMs = 0;
 
   constructor(private readonly state: MatchState, private readonly weapons: readonly WeaponDefinition[],
-    private readonly local: ReadonlyMap<number, LocalRenderPose>) {}
+    private readonly local: ReadonlyMap<number, LocalRenderPose>, private readonly privateMatch = false) {}
 
   get latest(): Snapshot | undefined { return this.snapshots.at(-1); }
+
+  /** 当前目标插值滞后（单位：60 Hz tick），按房间类型与实时抖动自适应。 */
+  get delayTicks(): number {
+    if (this.privateMatch) {
+      return Math.min(3.5, PRIVATE_BASE_DELAY_TICKS + this.jitterMs / 18);
+    }
+    return Math.min(MAX_REMOTE_DELAY_TICKS, Math.max(PUBLIC_BASE_DELAY_TICKS, PUBLIC_BASE_DELAY_TICKS + this.jitterMs / 16));
+  }
+
+  /** 根据相邻快照的实际到达间隔更新抖动估算（EMA）。 */
+  recordGap(gapMs: number): void {
+    if (!Number.isFinite(gapMs) || gapMs < 0 || gapMs > 250) return;
+    const deviation = Math.abs(gapMs - IDEAL_SNAPSHOT_GAP_MS);
+    this.jitterMs = this.jitterMs * 0.85 + deviation * 0.15;
+  }
 
   reset(): void {
     this.snapshots.length = 0;
     this.playhead = null;
     this.from = this.to = this.visible = undefined;
     this.alpha = 0;
+    this.jitterMs = 0;
   }
 
   push(wire: Snapshot): void {
@@ -100,7 +120,7 @@ export class SnapshotPlayback {
       this.present(newest, newest, 0);
       return;
     }
-    const target = Math.max(oldest.tick, newest.tick - REMOTE_DELAY_TICKS);
+    const target = Math.max(oldest.tick, newest.tick - this.delayTicks);
     if (this.playhead === null || this.playhead < oldest.tick || target - this.playhead > 8) {
       this.playhead = target;
     } else {

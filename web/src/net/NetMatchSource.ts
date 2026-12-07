@@ -34,7 +34,7 @@ export class NetMatchSource implements MatchSource {
     this.current = initialMatchState(config ?? sharedMatchConfig(room));
     this.weapons = room.weapons.map((id) => getWeapon(id as WeaponId));
     this.players = new LocalPlayers(client, this.current, this.privateMatch, room, predictor);
-    this.playback = new SnapshotPlayback(this.current, this.weapons, this.players.poses);
+    this.playback = new SnapshotPlayback(this.current, this.weapons, this.players.poses, this.privateMatch);
     this.externalIndex = this.current.config.actors.findIndex((actor) => actor.control === 'external');
   }
 
@@ -70,6 +70,7 @@ export class NetMatchSource implements MatchSource {
       const gap = now - this.lastSnapshotAt;
       netStats.gapSumMs += gap;
       netStats.gapMaxMs = Math.max(netStats.gapMaxMs, gap);
+      this.playback.recordGap(gap);
     }
     netStats.snapshots++;
     const replay = this.lastSnapshotTick === wire.tick;

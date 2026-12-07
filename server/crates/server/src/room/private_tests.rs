@@ -752,3 +752,88 @@ fn rocket_explosion_deals_only_mild_self_knockback_to_shooter() {
         state.actors[0].impulse.x
     );
 }
+
+#[test]
+fn sniper_hits_point_blank_and_vertical_graze_without_hitting_behind() {
+    // 1. 贴脸 4 px 命中前方敌人
+    let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
+    control(&mut room, PrivateAction::SetDummy { moving: false });
+    control(
+        &mut room,
+        PrivateAction::SelectWeapon {
+            weapon: "awm".into(),
+        },
+    );
+    advance(&mut room, 182);
+    {
+        let state = &mut room.simulation.as_mut().unwrap().state;
+        state.actors[0].position = gunbrawl_core::types::Vec2::new(600.0, 620.0);
+        state.actors[0].facing = 1;
+        state.actors[0].protection_remaining = 0.0;
+        state.actors[1].position = gunbrawl_core::types::Vec2::new(604.0, 620.0);
+        state.actors[1].protection_remaining = 0.0;
+    }
+    input(&mut room, 0, 1, 0, HELD_FIRE, 0);
+    advance(&mut room, 1);
+    let state = &room.simulation.as_ref().unwrap().state;
+    assert!(
+        state.actors[1].impulse.x > 1000.0,
+        "point-blank awm should hit enemy 4 px ahead, got {}",
+        state.actors[1].impulse.x
+    );
+
+    // 2. 敌人在背后 20 px 不误伤
+    let (mut room_back, _rx2) = start(setup("training", &[1, 4])).unwrap();
+    control(&mut room_back, PrivateAction::SetDummy { moving: false });
+    control(
+        &mut room_back,
+        PrivateAction::SelectWeapon {
+            weapon: "awm".into(),
+        },
+    );
+    advance(&mut room_back, 182);
+    {
+        let state = &mut room_back.simulation.as_mut().unwrap().state;
+        state.actors[0].position = gunbrawl_core::types::Vec2::new(600.0, 620.0);
+        state.actors[0].facing = 1;
+        state.actors[0].protection_remaining = 0.0;
+        state.actors[1].position = gunbrawl_core::types::Vec2::new(580.0, 620.0);
+        state.actors[1].protection_remaining = 0.0;
+    }
+    input(&mut room_back, 0, 1, 0, HELD_FIRE, 0);
+    advance(&mut room_back, 2);
+    let state_back = &room_back.simulation.as_ref().unwrap().state;
+    assert!(
+        state_back.actors[1].impulse.x.abs() < 1e-6,
+        "awm must not hit enemy behind shooter, got {}",
+        state_back.actors[1].impulse.x
+    );
+
+    // 3. 高速狙击 2.5 px 垂直擦边命中（目标站地面 y = 620 头顶 568；射手 y = 608，首帧下落 0.5 px 至 608.5，枪口 y = 565.5，处于 ±4 px 容错内）
+    let (mut room_graze, _rx3) = start(setup("training", &[1, 4])).unwrap();
+    control(&mut room_graze, PrivateAction::SetDummy { moving: false });
+    control(
+        &mut room_graze,
+        PrivateAction::SelectWeapon {
+            weapon: "awm".into(),
+        },
+    );
+    advance(&mut room_graze, 182);
+    {
+        let state = &mut room_graze.simulation.as_mut().unwrap().state;
+        state.actors[0].position = gunbrawl_core::types::Vec2::new(600.0, 608.0);
+        state.actors[0].grounded_on = None;
+        state.actors[0].facing = 1;
+        state.actors[0].protection_remaining = 0.0;
+        state.actors[1].position = gunbrawl_core::types::Vec2::new(680.0, 620.0);
+        state.actors[1].protection_remaining = 0.0;
+    }
+    input(&mut room_graze, 0, 1, 0, HELD_FIRE, 0);
+    advance(&mut room_graze, 1);
+    let state_graze = &room_graze.simulation.as_ref().unwrap().state;
+    assert!(
+        state_graze.actors[1].impulse.x > 1000.0,
+        "sniper should hit 2.5 px vertical graze, got {}",
+        state_graze.actors[1].impulse.x
+    );
+}

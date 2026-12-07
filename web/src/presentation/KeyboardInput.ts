@@ -52,10 +52,15 @@ export class KeyboardInput {
       for (const code of key.codes) if (this.pressed.delete(code)) pressed = true;
       return pressed;
     };
+    const shootPressed = take(binding.shoot);
     return {
       moveX: ((held(binding.right) ? 1 : 0) - (held(binding.left) ? 1 : 0)) as -1 | 0 | 1,
-      jumpPressed: take(binding.jump), dropPressed: take(binding.drop), shootHeld: held(binding.shoot),
-      bombPressed: take(binding.bomb), reloadPressed: take(binding.reload),
+      jumpPressed: take(binding.jump),
+      dropPressed: take(binding.drop),
+      // 先无条件消耗按下边沿，再与按住状态取并集：既避免轻点被吞，也不会在松开后多发一帧。
+      shootHeld: held(binding.shoot) || shootPressed,
+      bombPressed: take(binding.bomb),
+      reloadPressed: take(binding.reload),
     };
   }
 

@@ -4,7 +4,10 @@
 //! systems stay as free functions over `MatchState` so the room loop owns all
 //! mutable state and can reuse buffers.
 
-use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT, ROCKET_SELF_IMPULSE_SCALE};
+use crate::constants::{
+    ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT, MUZZLE_SWEEP_INSET, ROCKET_SELF_IMPULSE_SCALE,
+    SNIPER_HITBOX_MIN_SPEED, SNIPER_HITBOX_VERTICAL_PAD,
+};
 use crate::math::{
     actor_rect, add_impulse, atan2, clamp, cos, hypot, segment_point_closest, segment_rect, sin,
 };
@@ -321,6 +324,10 @@ pub fn update_combat(
             x: actor.position.x + actor.facing as f64 * muzzle.x,
             y: actor.position.y + muzzle.y,
         };
+        let sweep_origin = Vec2 {
+            x: actor.position.x + actor.facing as f64 * MUZZLE_SWEEP_INSET,
+            y: position.y,
+        };
         let pellets = weapon.pellets.max(1);
         for pellet in 0..pellets {
             let spread = if pellets == 1 {
@@ -336,6 +343,7 @@ pub fn update_combat(
                 position,
                 previous: position,
                 origin: Some(position),
+                sweep_from: Some(sweep_origin),
                 direction: actor.facing,
                 velocity: Vec2 {
                     x: cos(spread) * weapon.projectile_speed * direction,
@@ -456,6 +464,7 @@ fn update_projectiles(
                 false
             } else {
                 let distance = (speed * dt).min(projectile.distance_remaining);
+                let sweep_from = projectile.sweep_from.take().unwrap_or(projectile.position);
                 let to = Vec2 {
                     x: projectile.position.x + (projectile.velocity.x / speed) * distance,
                     y: projectile.position.y + (projectile.velocity.y / speed) * distance,
@@ -466,7 +475,7 @@ fn update_projectiles(
                     if platform.kind != PlatformKind::Solid {
                         continue;
                     }
-                    if let Some(hit) = segment_rect(projectile.position, to, platform.rect()) {
+                    if let Some(hit) = segment_rect(sweep_from, to, platform.rect()) {
                         if hit < closest {
                             closest = hit;
                             target = None;
@@ -477,11 +486,22 @@ fn update_projectiles(
                     .explosion
                     .and_then(|profile| profile.proximity_radius)
                     .filter(|radius| *radius > 1e-8);
+                let vertical_pad =
+                    if speed >= SNIPER_HITBOX_MIN_SPEED && projectile.explosion.is_none() {
+                        SNIPER_HITBOX_VERTICAL_PAD
+                    } else {
+                        0.0
+                    };
                 for (index, actor) in actors.iter().enumerate() {
                     if actor.status != ActorStatus::Alive || actor.config.id == projectile.owner {
                         continue;
                     }
-                    if let Some(hit) = segment_rect(projectile.position, to, actor_rect(actor)) {
+                    let mut rect = actor_rect(actor);
+                    if vertical_pad > 0.0 {
+                        rect.y -= vertical_pad;
+                        rect.height += vertical_pad * 2.0;
+                    }
+                    if let Some(hit) = segment_rect(sweep_from, to, rect) {
                         if hit < closest {
                             closest = hit;
                             target = Some(index);
@@ -489,7 +509,7 @@ fn update_projectiles(
                     }
                     if let Some(radius) = proximity {
                         let (frac, dist) =
-                            segment_point_closest(projectile.position, to, explosion_target(actor));
+                            segment_point_closest(sweep_from, to, explosion_target(actor));
                         if dist <= radius && frac < closest {
                             closest = frac;
                             target = Some(index);
@@ -499,7 +519,7 @@ fn update_projectiles(
 
                 if closest.is_finite() {
                     if let Some(profile) = projectile.explosion {
-                        let impact = explosion_center_on_segment(projectile.position, to, closest);
+                        let impact = explosion_center_on_segment(sweep_from, to, closest);
                         let owner = projectile.owner;
                         let direction = Some(projectile.velocity);
                         explode_at(
@@ -510,9 +530,24 @@ fn update_projectiles(
                         if target_actor.protection_remaining <= 0.0 {
                             let falloff = match projectile.range_falloff_min {
                                 Some(min_scale) if projectile.max_range > 1e-8 => {
+                                    let hit_x = sweep_from.x + (to.x - sweep_from.x) * closest;
+                                    let hit_y = sweep_from.y + (to.y - sweep_from.y) * closest;
+                                    let step_traveled = if distance > 1e-8 {
+                                        clamp(
+                                            ((hit_x - projectile.position.x)
+                                                * (to.x - projectile.position.x)
+                                                + (hit_y - projectile.position.y)
+                                                    * (to.y - projectile.position.y))
+                                                / distance,
+                                            0.0,
+                                            distance,
+                                        )
+                                    } else {
+                                        0.0
+                                    };
                                     let traveled = clamp(
                                         projectile.max_range - projectile.distance_remaining
-                                            + distance * closest,
+                                            + step_traveled,
                                         0.0,
                                         projectile.max_range,
                                     );

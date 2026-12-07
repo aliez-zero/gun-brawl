@@ -123,4 +123,11 @@ describe('keyboard controls', () => {
     expect(key('keydown', 'Space').defaultPrevented).toBe(false);
     expect(keyboard.sample(1)).toEqual(idleInput());
   });
+
+  it('latches a quick fire tap released before the next sample so shots are not dropped', () => {
+    key('keydown', 'KeyJ');
+    key('keyup', 'KeyJ');
+    expect(keyboard.sample(1).shootHeld).toBe(true);
+    expect(keyboard.sample(1).shootHeld).toBe(false);
+  });
 });

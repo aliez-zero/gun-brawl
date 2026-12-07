@@ -404,4 +404,20 @@ mod tests {
             "encoding must not grow a warm buffer"
         );
     }
+
+    #[test]
+    fn high_velocity_and_cannon_impulse_round_trip_without_clamping() {
+        let mut snapshot = sample_snapshot();
+        snapshot.actors[0].impulse_x = quantize_vel(9150.0);
+        snapshot.actors[0].impulse_y = quantize_vel(-1830.0);
+        snapshot.projectiles[0].vx = quantize_vel(4200.0);
+        snapshot.projectiles[0].vy = quantize_vel(-4200.0);
+
+        let bytes = encode(&snapshot).expect("encode");
+        let decoded: Snapshot = decode(&bytes).expect("decode");
+        assert!((dequantize_vel(decoded.actors[0].impulse_x) - 9150.0).abs() < 0.25);
+        assert!((dequantize_vel(decoded.actors[0].impulse_y) - (-1830.0)).abs() < 0.25);
+        assert!((dequantize_vel(decoded.projectiles[0].vx) - 4200.0).abs() < 0.25);
+        assert!((dequantize_vel(decoded.projectiles[0].vy) - (-4200.0)).abs() < 0.25);
+    }
 }

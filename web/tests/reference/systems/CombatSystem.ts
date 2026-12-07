@@ -1,5 +1,11 @@
 import { getWeapon, weaponMuzzle } from '../../../src/content/weapons';
-import { ACTOR_HEIGHT, MOVEMENT } from '../../../src/game/core/constants';
+import {
+  ACTOR_HEIGHT,
+  MOVEMENT,
+  MUZZLE_SWEEP_INSET,
+  SNIPER_HITBOX_MIN_SPEED,
+  SNIPER_HITBOX_VERTICAL_PAD,
+} from '../../../src/game/core/constants';
 import { actorRect, addImpulse, segmentRect } from '../core/math';
 import type { ActorInput, ActorState, BattleEvent, MatchState, Projectile, Vec2 } from '../../../src/game/core/types';
 import { applyExplosionHits, ExplosionSystem } from './ExplosionSystem';
@@ -96,12 +102,13 @@ export class CombatSystem {
       actor.fireCooldown = cadence;
       const muzzle = weaponMuzzle(weapon.id);
       const position = { x: actor.position.x + actor.facing * muzzle.x, y: actor.position.y + muzzle.y };
+      const sweepOrigin = { x: actor.position.x + actor.facing * MUZZLE_SWEEP_INSET, y: position.y };
       const pellets = Math.max(1, Math.floor(weapon.pellets));
       for (let index = 0; index < pellets; index++) {
         const spread = pellets === 1 ? 0 : ((index / (pellets - 1)) * 2 - 1) * weapon.spreadRadians;
         state.projectiles.push({
           id: this.nextProjectile++, owner: actor.config.id, weaponId: weapon.id,
-          position: { ...position }, previous: { ...position }, origin: { ...position }, direction: actor.facing,
+          position: { ...position }, previous: { ...position }, origin: { ...position }, sweepFrom: { ...sweepOrigin }, direction: actor.facing,
           velocity: {
             x: Math.cos(spread) * weapon.projectileSpeed * actor.facing,
             y: Math.sin(spread) * weapon.projectileSpeed,
@@ -142,6 +149,8 @@ export class CombatSystem {
       const speed = Math.hypot(projectile.velocity.x, projectile.velocity.y);
       if (speed <= 1e-8) return false;
       const distance = Math.min(speed * dt, projectile.distanceRemaining);
+      const sweepFrom = projectile.sweepFrom ?? projectile.position;
+      projectile.sweepFrom = undefined;
       const to = {
         x: projectile.position.x + (projectile.velocity.x / speed) * distance,
         y: projectile.position.y + (projectile.velocity.y / speed) * distance,
@@ -150,32 +159,48 @@ export class CombatSystem {
       let target: ActorState | null = null;
       for (const platform of state.config.map.platforms) {
         if (platform.kind !== 'solid') continue;
-        const hit = segmentRect(projectile.position, to, platform);
+        const hit = segmentRect(sweepFrom, to, platform);
         if (hit !== null && hit < closest) { closest = hit; target = null; }
       }
       const proximity = projectile.explosion?.proximityRadius;
+      const verticalPad = speed >= SNIPER_HITBOX_MIN_SPEED && !projectile.explosion ? SNIPER_HITBOX_VERTICAL_PAD : 0;
       for (const actor of state.actors) {
         if (actor.status !== 'alive' || actor.config.id === projectile.owner) continue;
-        const hit = segmentRect(projectile.position, to, actorRect(actor));
+        const rect = actorRect(actor);
+        if (verticalPad > 0) {
+          rect.y -= verticalPad;
+          rect.height += verticalPad * 2;
+        }
+        const hit = segmentRect(sweepFrom, to, rect);
         if (hit !== null && hit < closest) { closest = hit; target = actor; }
         if (proximity !== undefined && proximity > 1e-8) {
           const center = { x: actor.position.x, y: actor.position.y - ACTOR_HEIGHT / 2 };
-          const { fraction, distance: proxDist } = segmentPointClosest(projectile.position, to, center);
+          const { fraction, distance: proxDist } = segmentPointClosest(sweepFrom, to, center);
           if (proxDist <= proximity && fraction < closest) { closest = fraction; target = actor; }
         }
       }
       if (closest !== Infinity) {
         if (projectile.explosion) {
           const impact = {
-            x: projectile.position.x + (to.x - projectile.position.x) * closest,
-            y: projectile.position.y + (to.y - projectile.position.y) * closest,
+            x: sweepFrom.x + (to.x - sweepFrom.x) * closest,
+            y: sweepFrom.y + (to.y - sweepFrom.y) * closest,
           };
           this.explode(state, projectile, impact, events);
         } else if (target && target.protectionRemaining <= 0) {
           const maxRange = projectile.maxRange ?? 0;
           let falloff = 1;
           if (projectile.rangeFalloffMin !== undefined && maxRange > 1e-8) {
-            const traveled = clamp(maxRange - projectile.distanceRemaining + distance * closest, 0, maxRange);
+            const hitX = sweepFrom.x + (to.x - sweepFrom.x) * closest;
+            const hitY = sweepFrom.y + (to.y - sweepFrom.y) * closest;
+            const stepTraveled = distance > 1e-8
+              ? clamp(
+                ((hitX - projectile.position.x) * (to.x - projectile.position.x)
+                  + (hitY - projectile.position.y) * (to.y - projectile.position.y)) / distance,
+                0,
+                distance,
+              )
+              : 0;
+            const traveled = clamp(maxRange - projectile.distanceRemaining + stepTraveled, 0, maxRange);
             const frac = clamp(traveled / maxRange, 0, 1);
             falloff = 1 - (1 - clamp(projectile.rangeFalloffMin, 0.1, 1)) * frac;
           }

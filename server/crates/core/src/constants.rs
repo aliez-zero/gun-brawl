@@ -86,6 +86,17 @@ pub const BOMB: BombParams = BombParams {
 /// Rocket blast impulse multiplier applied to the firing owner (mild self-nudge only).
 pub const ROCKET_SELF_IMPULSE_SCALE: f64 = 0.16;
 
+/// First-tick projectile sweep inset from the shooter's center toward the muzzle,
+/// eliminating point-blank (< 12 px) misses where the enemy stands behind the muzzle tip.
+pub const MUZZLE_SWEEP_INSET: f64 = 6.0;
+
+/// Minimum speed (px/s) for single-round hypervelocity projectiles (sniper / rail cannon)
+/// to receive a small vertical hitbox tolerance on live targets.
+pub const SNIPER_HITBOX_MIN_SPEED: f64 = 2800.0;
+
+/// Vertical hitbox forgiveness (px on both top and bottom edges) for hypervelocity sniper rounds.
+pub const SNIPER_HITBOX_VERTICAL_PAD: f64 = 4.0;
+
 pub fn bomb_chain_multiplier(step: u8, base_step: f64, decay: f64) -> f64 {
     let mut bonus = 0.0;
     let mut factor = 1.0;
