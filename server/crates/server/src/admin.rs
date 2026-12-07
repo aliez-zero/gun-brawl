@@ -970,40 +970,54 @@ pub async fn weapons_page(State(state): State<AppState>, headers: HeaderMap) -> 
         .weapons
         .iter()
         .map(|weapon| {
-            let magazine = weapon
-                .max_ammo
-                .map(|ammo| ammo.to_string())
-                .unwrap_or_else(|| "∞".to_string());
+            let magazine = match weapon.max_ammo {
+                None => "∞".to_string(),
+                Some(ammo) if weapon.infinite_reserve => format!("{ammo}/∞"),
+                Some(ammo) => format!("{ammo}/{}", weapon.reserve_ammo.unwrap_or(0)),
+            };
+            let grade = if weapon.tier == gunbrawl_core::types::WeaponTier::Ultimate {
+                "终极"
+            } else {
+                match weapon.grade {
+                    Some(gunbrawl_core::types::WeaponGrade::Low) => "下品",
+                    Some(gunbrawl_core::types::WeaponGrade::Mid) => "中品",
+                    Some(gunbrawl_core::types::WeaponGrade::High) => "上品",
+                    None => "通用",
+                }
+            };
+            let mobility = (weapon.mobility_scale() * 100.0).round() as i32;
             format!(
                 r#"<tr>
   <td class="mono">{id}</td>
   <td>{name}</td>
-  <td class="mono">{tier:?}</td>
+  <td class="mono">{grade}</td>
   <td class="mono">{interval:.2} s</td>
   <td class="mono">{knockback:.0} → <span class="ok">{effective:.0}</span></td>
   <td class="mono">{range:.0}</td>
   <td class="mono">{pellets}</td>
   <td class="mono">{magazine}</td>
+  <td class="mono">{mobility}%</td>
 </tr>"#,
                 id = esc(&weapon.id),
                 name = esc(&weapon.name),
-                tier = weapon.tier,
+                grade = grade,
                 interval = weapon.interval,
                 knockback = weapon.knockback,
                 effective = weapon.knockback * f64::from(scale),
                 range = weapon.range,
                 pellets = weapon.pellets,
                 magazine = magazine,
+                mobility = mobility,
             )
         })
         .collect::<String>();
 
     let body = format!(
         r#"<h1>武器</h1>
-<p class="hint">数据来自编译进服务端的 content 包，共 {count} 把。第三列是当前击退倍率 {scale:.2}× 生效后的数值。</p>
+<p class="hint">数据来自编译进服务端的 content 包，共 {count} 把。击退列右侧是当前击退倍率 {scale:.2}× 生效后的数值。</p>
 <div class="card">
 <table>
-  <tr><th>ID</th><th>名称</th><th>档次</th><th>射速</th><th>击退（当前）</th><th>射程</th><th>弹丸</th><th>弹匣</th></tr>
+  <tr><th>ID</th><th>名称</th><th>品级</th><th>射速</th><th>击退（当前）</th><th>射程</th><th>弹丸</th><th>弹匣/备弹</th><th>机动</th></tr>
   {rows}
 </table>
 </div>"#,

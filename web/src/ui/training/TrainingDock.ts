@@ -52,10 +52,27 @@ export function resolveTrainingCategory(weaponId: WeaponId): TrainingCategory {
   return TRAINING_CATEGORIES.find((cat) => cat.family === family) ?? TRAINING_CATEGORIES[0]!;
 }
 
+/**
+ * 数字键 1-9 快捷切枪：
+ * - 切到新大类时直接装备该类的具体中品代表（与底部试枪坞完全一致）；
+ * - 再次按下当前大类数字键时，在该类的「下品 -> 中品 -> 上品」之间循环切换。
+ */
+export function nextTrainingWeaponForSlot(slot: number, currentId: WeaponId): WeaponId | null {
+  const category = TRAINING_CATEGORIES[slot - 1];
+  if (!category) return null;
+  if (category.ultimate || category.models.length <= 1) return category.defaultWeapon;
+  const currentCategory = resolveTrainingCategory(currentId);
+  if (currentCategory.family !== category.family) return category.defaultWeapon;
+  const idx = category.models.findIndex((weapon) => weapon.id === currentId);
+  if (idx < 0) return category.defaultWeapon;
+  return category.models[(idx + 1) % category.models.length]!.id;
+}
+
 export function renderTrainingOverlay(
   state: Readonly<MatchState>,
   showIntro: boolean,
   tasksCollapsed: boolean,
+  dockCollapsed = false,
 ): string {
   const training = state.training;
   const done = training ? training.completedTasks.length : 0;
@@ -63,7 +80,7 @@ export function renderTrainingOverlay(
   const currentId = human?.weapon.definition.id ?? 'pistol';
   const tasks = TRAINING_TASKS.map((task) => `<li class="training-task ${training?.completed[task.id] ? 'done' : ''}" data-training-task="${task.id}"><b>${task.title}</b><span>${task.hint}</span></li>`).join('');
   const intro = showIntro
-    ? `<div class="training-intro" id="training-intro"><small>训练台快速上手</small><p>按 A / D 移动、空格二段跳、J 开火。数字键 1—9 切九大类，下方武器坞可直接秒切全部 21 把下 / 中 / 上品与终极武器，并实时测算击退距离。</p><button type="button" data-action="dismiss-training-intro">知道了</button></div>`
+    ? `<div class="training-intro" id="training-intro"><small>训练台快速上手</small><p>按 A / D 移动、空格二段跳、J 开火。数字键 1—9 切九大类（连按同键循环切换下 / 中 / 上品），下方试枪坞可秒切全部 21 把武器并实时测距。</p><button type="button" data-action="dismiss-training-intro">知道了</button></div>`
     : '';
 
   const categoryButtons = TRAINING_CATEGORIES.map((cat) => `
@@ -80,14 +97,15 @@ export function renderTrainingOverlay(
       </div>
       <ul class="training-tasks">${tasks}</ul>
     </aside>
-    <section class="training-dock" id="training-dock" aria-label="快捷试枪台">
+    <section class="training-dock ${dockCollapsed ? 'collapsed' : ''}" id="training-dock" aria-label="快捷试枪台">
       <div class="dock-top-row">
         <div class="dock-categories" role="group" aria-label="按武器类别切换">${categoryButtons}</div>
         <div class="dock-tools">
-          <button type="button" data-action="training-refill" title="立即补满弹匣、备弹与炸弹">补满弹药</button>
+          <button type="button" data-action="training-refill" title="立即补满弹匣、备弹与炸弹">满弹</button>
           <button type="button" data-action="dummy-toggle">${training?.dummyMoving ? '假人：移动中' : '假人：静止'}</button>
           <button type="button" data-action="reset-training">重置</button>
           <button type="button" data-action="encyclopedia">图鉴</button>
+          <button type="button" class="dock-collapse-btn" data-action="toggle-training-dock" aria-expanded="${!dockCollapsed}">${dockCollapsed ? '展开 ▴' : '收起 ▾'}</button>
         </div>
       </div>
       <div class="dock-bottom-row">

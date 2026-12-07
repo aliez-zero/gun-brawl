@@ -5,7 +5,7 @@ import { BattleSimulation } from './reference/core/BattleSimulation';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import { TrainingSystem } from './reference/systems/TrainingSystem';
-import { TRAINING_CATEGORIES, resolveTrainingCategory } from '../src/ui/training/TrainingDock';
+import { TRAINING_CATEGORIES, nextTrainingWeaponForSlot, resolveTrainingCategory } from '../src/ui/training/TrainingDock';
 import { TrainingTelemetry } from '../src/ui/training/TrainingTelemetry';
 
 function training(): BattleSimulation {
@@ -138,6 +138,17 @@ describe('T08 training hotbar', () => {
     expect(totalModels).toBe(21);
     expect(resolveTrainingCategory('m72').family).toBe('rocket');
     expect(resolveTrainingCategory('hellfire').ultimate).toBe(true);
+
+    // 数字键 1-9 首次切中品具体型号，连按同键循环切换该类下/中/上品
+    expect(nextTrainingWeaponForSlot(4, 'pistol')).toBe('s686');
+    expect(nextTrainingWeaponForSlot(4, 's686')).toBe('s1897');
+    expect(nextTrainingWeaponForSlot(4, 's1897')).toBe('s12k');
+    expect(nextTrainingWeaponForSlot(4, 's12k')).toBe('s686');
+    expect(nextTrainingWeaponForSlot(6, 'pistol')).toBe('rpg7');
+    expect(nextTrainingWeaponForSlot(6, 'rpg7')).toBe('at4');
+    expect(nextTrainingWeaponForSlot(6, 'at4')).toBe('m72');
+    expect(nextTrainingWeaponForSlot(9, 'pistol')).toBe('hellfire');
+    expect(nextTrainingWeaponForSlot(10, 'pistol')).toBeNull();
 
     const simulation = training();
     simulation.setDummyMoving(false);

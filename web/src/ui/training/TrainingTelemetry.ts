@@ -52,6 +52,12 @@ export class TrainingTelemetry {
       this.reset(human.weapon.definition.id);
     }
 
+    if (state.phase === 'countdown') {
+      this.tracking = false;
+      this.activePushPx = 0;
+      return this.snapshot();
+    }
+
     if (dummy) {
       // 假人出界计一次击出并结算当前追踪推距
       if (dummy.stats.falls > this.lastDummyFalls) {

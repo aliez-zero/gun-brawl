@@ -39,18 +39,28 @@
 
 .training-dock {
   position: absolute;
-  left: 16px;
-  right: 16px;
-  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  bottom: 4px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 3px;
+  padding: 4px 8px;
   border: 1px solid #495d40b8;
-  border-radius: 5px;
-  background: #0d150fe6;
-  backdrop-filter: blur(5px);
+  border-radius: 4px;
+  background: #0d150fe0;
+  backdrop-filter: blur(4px);
   pointer-events: auto;
+}
+
+.training-dock.collapsed .dock-bottom-row,
+.training-dock.collapsed .dock-categories {
+  display: none;
+}
+
+.training-dock.collapsed {
+  left: auto;
+  width: auto;
 }
 
 .dock-top-row {
@@ -71,19 +81,20 @@
 .dock-cat {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 7px;
+  gap: 3px;
+  padding: 2px 6px;
   border: 1px solid #354731;
   border-radius: 3px;
   background: #141f15;
   color: #b7c8aa;
   font-size: 10px;
+  line-height: 1.2;
   transition: border-color .12s, background .12s, color .12s;
 }
 
 .dock-cat kbd {
-  min-width: 15px;
-  padding: 1px 3px;
+  min-width: 14px;
+  padding: 0 3px;
   font-size: 9px;
   border-bottom-width: 1px;
 }
@@ -118,12 +129,13 @@
 }
 
 .dock-tools button {
-  padding: 4px 8px;
+  padding: 2px 7px;
   border: 1px solid #40533a;
   border-radius: 3px;
   background: #172317;
   color: #c2d3b4;
   font-size: 10px;
+  line-height: 1.25;
 }
 
 .dock-tools button:hover {
@@ -135,29 +147,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding-top: 5px;
+  padding-top: 3px;
   border-top: 1px solid #263423;
 }
 
 .dock-variants {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
 }
 
 .dock-variant {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
+  gap: 4px;
+  padding: 2px 7px;
   border: 1px solid #334530;
   border-radius: 3px;
   background: #121c13;
   color: #cfdcc4;
   font-size: 10px;
+  line-height: 1.2;
   transition: border-color .12s, background .12s;
 }
 

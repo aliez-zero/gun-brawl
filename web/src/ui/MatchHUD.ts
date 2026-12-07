@@ -19,6 +19,7 @@ export class MatchHUD {
   private trainingDummyMoving = true;
   private requestedDummyMoving: boolean | null = null;
   private tasksCollapsed: boolean | null = null;
+  private dockCollapsed = false;
   private lastMatchId: string | undefined;
   private lastDockWeapon: WeaponId | null = null;
   private lastTelemetryHtml = '';
@@ -54,7 +55,7 @@ export class MatchHUD {
       </div>
       <div class="countdown" aria-live="polite" hidden><small>准备就绪</small><strong></strong><span>保持移动，远离边缘。</span></div>
       <div class="spectator-banner" id="spectator-banner" hidden><small>SPECTATING</small><strong>本地玩家已出局 · 观战中</strong><span>本局结束后可重赛或返回菜单</span></div>
-      ${state.config.mode === 'training' && state.training ? renderTrainingOverlay(state, showIntro, this.tasksCollapsed ?? false) : ''}`;
+      ${state.config.mode === 'training' && state.training ? renderTrainingOverlay(state, showIntro, this.tasksCollapsed ?? false, this.dockCollapsed) : ''}`;
     this.trainingDummyMoving = state.training?.dummyMoving ?? true;
     this.requestedDummyMoving = null;
     this.update(state);
@@ -138,6 +139,17 @@ export class MatchHUD {
     if (button) {
       button.textContent = this.tasksCollapsed ? '展开 ▾' : '收起 ▴';
       button.setAttribute('aria-expanded', String(!this.tasksCollapsed));
+    }
+  }
+
+  toggleTrainingDock(): void {
+    this.dockCollapsed = !this.dockCollapsed;
+    const dock = this.overlay.querySelector<HTMLElement>('#training-dock');
+    const button = this.overlay.querySelector<HTMLElement>('[data-action="toggle-training-dock"]');
+    dock?.classList.toggle('collapsed', this.dockCollapsed);
+    if (button) {
+      button.textContent = this.dockCollapsed ? '展开 ▴' : '收起 ▾';
+      button.setAttribute('aria-expanded', String(!this.dockCollapsed));
     }
   }
 

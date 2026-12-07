@@ -64,14 +64,15 @@ export class Predictor {
     this.posePtr = this.exports.gb_alloc(10 * Float64Array.BYTES_PER_ELEMENT);
   }
 
-  static async load(url = 'predict.wasm?v=4'): Promise<Predictor | null> {
+  static async load(url = 'predict.wasm?v=5'): Promise<Predictor | null> {
     try {
       const response = await fetch(url);
       if (!response.ok) return null;
       const bytes = await response.arrayBuffer();
       const { instance } = await WebAssembly.instantiate(bytes, {});
       if (typeof instance.exports.gb_set_movement_state !== 'function'
-        || typeof instance.exports.gb_set_impulse !== 'function') return null;
+        || typeof instance.exports.gb_set_impulse !== 'function'
+        || typeof instance.exports.gb_set_weapon !== 'function') return null;
       return new Predictor(instance);
     } catch {
       return null;

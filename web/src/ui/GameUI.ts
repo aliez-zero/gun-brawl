@@ -195,6 +195,11 @@ export class GameUI {
         button.blur();
         return;
       }
+      if (action === 'toggle-training-dock') {
+        this.hud.toggleTrainingDock();
+        button.blur();
+        return;
+      }
       if (action === 'training-weapon') {
         const weaponId = button.dataset.weapon as WeaponId;
         if (weaponId) {

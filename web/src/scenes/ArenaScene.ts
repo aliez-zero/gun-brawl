@@ -10,6 +10,7 @@ import { FieldLayer } from '../presentation/FieldLayer';
 import { WeaponLayer } from '../presentation/WeaponLayer';
 import type { NetMatchSource } from '../net/NetMatchSource';
 import { netStats } from '../net/NetStats';
+import { nextTrainingWeaponForSlot } from '../ui/training/TrainingDock';
 import type { SoundEffects } from '../presentation/SoundEffects';
 
 export interface ArenaCallbacks {
@@ -128,7 +129,11 @@ export class ArenaScene extends Phaser.Scene {
     this.keyboard.enabled = !this.suspended && source.state.phase === 'playing';
     if (source.state.config.mode === 'training') {
       const slot = this.keyboard.consumeWeaponSlot();
-      if (slot !== null) source.selectTrainingWeapon(slot);
+      if (slot !== null) {
+        const human = source.state.actors.find((actor) => actor.config.control === 'human');
+        const nextWeapon = nextTrainingWeaponForSlot(slot, human?.weapon.definition.id ?? 'pistol');
+        source.selectTrainingWeapon(nextWeapon ?? slot);
+      }
     }
     const events = source.advance(delta, (slot) => this.keyboard.sample(slot));
     this.externalAI?.update();
