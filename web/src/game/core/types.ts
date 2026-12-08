@@ -196,6 +196,8 @@ export interface ActorState {
   impulse: Vec2;
   facing: -1 | 1;
   groundedOn: string | null;
+  /** 空降缓降状态：出生/复活从空中缓降，落地瞬间自动解除。 */
+  airdropping?: boolean;
   jumpsRemaining: number;
   coyoteRemaining: number;
   jumpBuffer: number;

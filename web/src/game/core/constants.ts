@@ -17,6 +17,19 @@ export const MOVEMENT = {
 export const RESPAWN_DELAY = 1;
 export const PROTECTION_TIME = 1.5;
 export const HIT_CREDIT_WINDOW = 5;
+export const AIRDROP = {
+  /** 空降入场高度（位于屏幕顶部安全区内，距顶部出界线留足余量）。 */
+  spawnY: 36,
+  /** 缓降终端速度（px/s），落到中下层主平台约 5 秒。 */
+  fallSpeed: 98,
+  /** 缓降期间的柔和重力（px/s^2）。 */
+  gravity: 480,
+  /** 空降中按跳跃的向上提拉速度（px/s），最多可跳两次延迟落地。 */
+  jumpVelocity: 260,
+  /** 采样平台安全落点时相对平台左右端点的安全边距（px）。 */
+  edgeMargin: 36,
+} as const;
+
 export const BOMB = {
   perLife: 10,
   cooldown: 0.6,
@@ -31,9 +44,13 @@ export const BOMB = {
   chainPowerStep: 0.28,
   chainRadiusStep: 0.20,
   chainDecay: 0.65,
-  gravity: 1400,
+  // 重力接近人体 2 倍，保证炸弹下落速度远快于角色。
+  gravity: 3400,
   throwVelocityX: 380,
-  throwVelocityY: -380,
+  throwVelocityY: -260,
+  // 空中/空降投掷时以高速向下俯冲，适合从高空偷袭地面目标。
+  airThrowVelocityX: 220,
+  airDropVelocityY: 520,
   throwOffsetX: 18,
   throwOffsetY: 34,
   bounce: 0.45,

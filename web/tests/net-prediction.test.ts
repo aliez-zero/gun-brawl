@@ -66,7 +66,7 @@ function fakePredictor(): Predictor & {
 } {
   let pose: PredictedPose = {
     x: 640, y: 300, vx: 0, vy: 0, impulseX: 0, impulseY: 0,
-    facing: 1, grounded: 1, jumps: 2, dropRemaining: 0,
+    facing: 1, grounded: 1, jumps: 2, dropRemaining: 0, airdropping: false,
   };
   const fake = {
     steps: 0,
@@ -85,7 +85,7 @@ function fakePredictor(): Predictor & {
     },
     pose: () => ({ ...pose }),
     reconcile: (_handle: number, value: Parameters<Predictor['reconcile']>[1]) => {
-      pose = { ...value, dropRemaining: 0 };
+      pose = { ...value, dropRemaining: 0, airdropping: value.airdropping !== 0 };
     },
     destroy: () => {},
   };

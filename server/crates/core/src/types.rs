@@ -333,6 +333,8 @@ pub struct ActorState {
     pub impulse: Vec2,
     pub facing: i8,
     pub grounded_on: Option<PlatformId>,
+    /// True while descending under parachute from an airdrop spawn/respawn until first landing.
+    pub airdropping: bool,
     pub jumps_remaining: u8,
     pub coyote_remaining: f64,
     pub jump_buffer: f64,

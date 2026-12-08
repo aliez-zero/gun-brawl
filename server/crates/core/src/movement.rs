@@ -3,7 +3,7 @@
 //! Direct port of `web/tests/reference/systems/MovementSystem.ts`; every comparison and
 //! epsilon is kept so the golden replay stays inside a pixel.
 
-use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT};
+use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, AIRDROP, MOVEMENT};
 use crate::math::{approach, pow};
 use crate::types::{ActorInput, ActorState, ActorStatus, MapDef, PlatformKind};
 
@@ -31,7 +31,11 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     } else {
         (actor.coyote_remaining - dt).max(0.0)
     };
-    if actor.grounded_on.is_none() && actor.coyote_remaining == 0.0 && actor.jumps_remaining == 2 {
+    if actor.grounded_on.is_none()
+        && actor.coyote_remaining == 0.0
+        && !actor.airdropping
+        && actor.jumps_remaining == 2
+    {
         actor.jumps_remaining = 1;
     }
 
@@ -56,6 +60,8 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
         let ground_jump = actor.grounded_on.is_some() || actor.coyote_remaining > 0.0;
         actor.vertical_velocity = -(if ground_jump {
             MOVEMENT.jump * scale
+        } else if actor.airdropping {
+            AIRDROP.jump_velocity * scale
         } else {
             MOVEMENT.air_jump * scale
         });
@@ -85,15 +91,22 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     let decay = pow(0.5, dt / MOVEMENT.impulse_half_life);
     actor.impulse.x *= decay;
     actor.impulse.y *= decay;
-    // Ascent uses `gravity * scale^2` so apex height `v0^2 / (2g)` stays invariant even as
-    // jump take-off slows down; descent uses `gravity / scale` so heavier guns fall faster
-    // instead of feeling floaty.
-    let gravity = if actor.vertical_velocity < 0.0 {
-        MOVEMENT.gravity * scale * scale
+    // During airdrop descent, parachute drag caps self-fall speed so landing takes ~5 s
+    // without ever clamping external knockback impulse.
+    if actor.airdropping {
+        actor.vertical_velocity =
+            (actor.vertical_velocity + AIRDROP.gravity * dt).min(AIRDROP.fall_speed);
     } else {
-        MOVEMENT.gravity / scale
-    };
-    actor.vertical_velocity += gravity * dt;
+        // Ascent uses `gravity * scale^2` so apex height `v0^2 / (2g)` stays invariant even as
+        // jump take-off slows down; descent uses `gravity / scale` so heavier guns fall faster
+        // instead of feeling floaty.
+        let gravity = if actor.vertical_velocity < 0.0 {
+            MOVEMENT.gravity * scale * scale
+        } else {
+            MOVEMENT.gravity / scale
+        };
+        actor.vertical_velocity += gravity * dt;
+    }
 
     let old = actor.position;
     actor.position.x += (actor.move_velocity + actor.impulse.x) * dt;
@@ -139,6 +152,7 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
             actor.vertical_velocity = 0.0;
             actor.impulse.y = 0.0;
             actor.grounded_on = Some(platform.id);
+            actor.airdropping = false;
             actor.jumps_remaining = 2;
         } else if platform.kind == PlatformKind::Solid
             && old.y - ACTOR_HEIGHT >= platform.y + platform.height

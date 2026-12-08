@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
 import { BASIC_PISTOL } from '../src/content/weapons';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { createWeaponInstance, idleInput } from '../src/game/core/types';
 import type { ActorInput, MatchConfig, WeaponDefinition } from '../src/game/core/types';
@@ -14,6 +15,7 @@ const TEST_SMG: WeaponDefinition = {
 
 function active(overrides: Partial<MatchConfig> = {}): BattleSimulation {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 1234), countdown: 0, ...overrides });
+  groundActors(simulation.state);
   simulation.step(FIXED_STEP, new Map());
   simulation.step(FIXED_STEP, new Map());
   simulation.drainEvents();

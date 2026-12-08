@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ALIEN_STARSHIP, NEON_CITY, SKY_CITADEL } from '../src/content/maps';
 import { createMatchConfig } from '../src/content/matches';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { ACTOR_WIDTH, FIXED_STEP, MOVEMENT } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import type { ActorInput, BattleEvent, MapDefinition } from '../src/game/core/types';
@@ -34,6 +35,7 @@ function runEdgeFight(scenario: EdgeScenario, sustained: boolean) {
   // use the real match systems and the unchanged default pistol.
   const spawns = [{ x: shooterX, y: platform.y }, { x: targetX, y: platform.y }];
   const simulation = new BattleSimulation({ ...config, map: { ...map, spawns }, countdown: 0 });
+  groundActors(simulation.state);
   for (let frame = 0; frame < 2; frame++) simulation.step(FIXED_STEP, new Map());
   const [shooter, target] = simulation.state.actors;
   expect(shooter!.groundedOn).toBe(platform.id);
@@ -118,6 +120,7 @@ describe('ordinary navigation mistakes have a recovery route', () => {
     const edge = direction === 1 ? platform.x + platform.width : platform.x;
     const spawns = [{ x: edge - direction * 70, y: platform.y }, map.spawns[1]!];
     const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 317, { mapId: map.id }), map: { ...map, spawns }, countdown: 0 });
+    groundActors(simulation.state);
     const actor = simulation.state.actors[0]!;
     for (let frame = 0; frame < 2; frame++) simulation.step(FIXED_STEP, new Map());
     expect(actor.groundedOn).toBe(from);
@@ -155,6 +158,7 @@ describe('ordinary navigation mistakes have a recovery route', () => {
     const platform = map.platforms.find(({ id }) => id === from)!;
     const spawns = [{ x, y: platform.y }, map.spawns[1]!];
     const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 317, { mapId: map.id }), map: { ...map, spawns }, countdown: 0 });
+    groundActors(simulation.state);
     const actor = simulation.state.actors[0]!;
     for (let frame = 0; frame < 2; frame++) simulation.step(FIXED_STEP, new Map());
     expect(actor.groundedOn).toBe(from);

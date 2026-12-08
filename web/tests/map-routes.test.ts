@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ARENAS, ALIEN_STARSHIP, NEON_CITY, SKY_CITADEL, TRAINING_ARENA } from '../src/content/maps';
 import { createMatchConfig } from '../src/content/matches';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { MatchRunner } from './reference/core/MatchRunner';
 import { idleInput } from '../src/game/core/types';
@@ -16,6 +17,7 @@ function atSpawn(map: MapDefinition, spawnIndex: number): ActorState {
   // Initialize through the real match factory, including future actor/weapon state.
   const spawns = [...map.spawns.slice(spawnIndex), ...map.spawns.slice(0, spawnIndex)];
   const simulation = new BattleSimulation({ ...config, map: { ...map, spawns }, countdown: 0 });
+  groundActors(simulation.state);
   const actor = simulation.state.actors[0]!;
   for (let frame = 0; frame < 90; frame++) moveActor(actor, idleInput(), map, FIXED_STEP);
   expect(actor.position, `spawn ${spawnIndex} must settle at its declared location`).toEqual(spawns[0]);
@@ -138,6 +140,7 @@ describe('arena routes from both sides', () => {
     const config = createMatchConfig('duel-ai', 123, { mapId: map.id });
     const spawns = [map.spawns[targetSide]!, { x: lower.x + lower.width * airlockRatio, y: lower.y }];
     const runner = new MatchRunner({ ...config, map: { ...map, spawns }, countdown: 0 });
+    groundActors(runner.state);
     const bot = runner.state.actors[1]!;
     let returnedToCombatZone = false;
     for (let frame = 0; frame < 240; frame++) {

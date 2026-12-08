@@ -34,8 +34,9 @@ pub(super) fn build(
         .actors
         .iter()
         .map(|actor| {
-            let flags =
-                u8::from(actor.grounded_on.is_some()) | ((actor.jumps_remaining.min(3)) << 1);
+            let flags = u8::from(actor.grounded_on.is_some())
+                | ((actor.jumps_remaining.min(3)) << 1)
+                | (u8::from(actor.airdropping) << 3);
             ActorSnap {
                 id: actor.config.id,
                 x: quantize_pos(actor.position.x as f32),

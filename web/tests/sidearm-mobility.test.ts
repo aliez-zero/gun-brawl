@@ -7,6 +7,7 @@ import { idleInput, weaponMobility } from '../src/game/core/types';
 import type { MapDefinition, PistolId, WeaponId } from '../src/game/core/types';
 import { SAVE_KEY, SaveStore, type StoragePort } from '../src/storage/SaveStore';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { equipWeapon } from './reference/systems/WeaponSystem';
 
 const FLAT_MAP: MapDefinition = {
@@ -25,6 +26,7 @@ function measureJumpAndRun(weaponId: WeaponId) {
     map: FLAT_MAP,
     countdown: 0,
   });
+  groundActors(sim.state);
   sim.step(FIXED_STEP, new Map());
   sim.step(FIXED_STEP, new Map());
   const actor = sim.state.actors[0]!;

@@ -57,7 +57,7 @@ class LocalPrediction {
     this.wasm.reconcile(this.handle, {
       ...position(wire), vx: wire.vx / 8, vy: wire.vy / 8, impulseX: wire.impulseX / 8, impulseY: wire.impulseY / 8,
       facing: wire.facing, grounded: wire.flags & 1, jumps: (wire.flags >> 1) & 3,
-      weapon: wire.weapon,
+      weapon: wire.weapon, airdropping: (wire.flags >> 3) & 1,
       groundedPlatform: wire.groundedPlatform, dropPlatform: wire.dropPlatform,
       dropTimer: wire.dropTimer, coyoteTimer: wire.coyoteTimer, jumpTimer: wire.jumpTimer,
     });
@@ -101,6 +101,7 @@ class LocalPrediction {
     actor.groundedOn = pose.grounded ? authoritativeGround ?? this.map.platforms.find((platform) =>
       Math.abs(pose.y - platform.y) < 0.07 && pose.x + ACTOR_WIDTH / 2 > platform.x && pose.x - ACTOR_WIDTH / 2 < platform.x + platform.width)?.id ?? null : null;
     actor.jumpsRemaining = pose.jumps;
+    actor.airdropping = pose.airdropping;
     actor.moveVelocity = pose.vx;
     actor.verticalVelocity = pose.vy;
     actor.impulse = { x: pose.impulseX, y: pose.impulseY };

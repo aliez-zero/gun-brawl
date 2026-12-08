@@ -53,10 +53,13 @@ describe('playable themed maps', () => {
     for (let i = 0; i < 5; i++) simulation.step(FIXED_STEP, new Map());
     const actor = simulation.state.actors[0]!;
     actor.position.x = map.bounds.right + 100;
-    for (let i = 0; i < 90; i++) simulation.step(FIXED_STEP, new Map());
+    for (let i = 0; i < 65; i++) simulation.step(FIXED_STEP, new Map());
     expect(actor.stocks).toBe(2);
     expect(actor.status).toBe('alive');
+    expect(actor.airdropping).toBe(true);
+    for (let i = 0; i < 460 && actor.groundedOn === null; i++) simulation.step(FIXED_STEP, new Map());
     expect(map.platforms.some((platform) => platform.id === actor.groundedOn)).toBe(true);
+    expect(actor.airdropping).toBe(false);
     expect(actor.config.appearance).toEqual(looks[1]);
     expect(actor.config.appearance).not.toBe(looks[1]);
   });

@@ -39,6 +39,22 @@ pub const RESPAWN_DELAY: f64 = 1.0;
 pub const PROTECTION_TIME: f64 = 1.5;
 pub const HIT_CREDIT_WINDOW: f64 = 5.0;
 
+pub struct AirdropParams {
+    pub spawn_y: f64,
+    pub fall_speed: f64,
+    pub gravity: f64,
+    pub jump_velocity: f64,
+    pub edge_margin: f64,
+}
+
+pub const AIRDROP: AirdropParams = AirdropParams {
+    spawn_y: 36.0,
+    fall_speed: 98.0,
+    gravity: 480.0,
+    jump_velocity: 260.0,
+    edge_margin: 36.0,
+};
+
 pub struct BombParams {
     pub per_life: u8,
     pub cooldown: f64,
@@ -54,6 +70,8 @@ pub struct BombParams {
     pub gravity: f64,
     pub throw_velocity_x: f64,
     pub throw_velocity_y: f64,
+    pub air_throw_velocity_x: f64,
+    pub air_drop_velocity_y: f64,
     pub throw_offset_x: f64,
     pub throw_offset_y: f64,
     pub bounce: f64,
@@ -73,9 +91,11 @@ pub const BOMB: BombParams = BombParams {
     chain_power_step: 0.28,
     chain_radius_step: 0.20,
     chain_decay: 0.65,
-    gravity: 1400.0,
+    gravity: 3400.0,
     throw_velocity_x: 380.0,
-    throw_velocity_y: -380.0,
+    throw_velocity_y: -260.0,
+    air_throw_velocity_x: 220.0,
+    air_drop_velocity_y: 520.0,
     throw_offset_x: 18.0,
     throw_offset_y: 34.0,
     bounce: 0.45,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createDeepSeekMatchConfig } from '../src/content/matches';
 import { createObservation, parseExternalAction, MAX_OBSERVATION_AGE, MAX_RECENT_ACTIONS } from '../src/game/ai/external/Protocol';
 import { MatchRunner } from './reference/core/MatchRunner';
+import { groundActors } from './reference/core/groundActors';
 import { BOMB } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import { DeepSeekClient } from '../src/adapters/ai/DeepSeekClient';
@@ -20,6 +21,7 @@ function externalRunner(): ReferenceExternalMatch {
     bounds: { left: -100, right: 1300, top: -500, bottom: 700 },
     platforms: [{ id: 'floor', x: 0, y: 500, width: 1200, height: 30, kind: 'one-way' }],
   } });
+  groundActors(runner.state);
   runner.advance(1000 / 60, idleInput); runner.advance(1000 / 60, idleInput);
   return runner;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { ACTOR_HEIGHT, BOMB, bombChainMultiplier, FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import type { Bomb, ExplosionRequest, MapDefinition, MatchConfig, Platform } from '../src/game/core/types';
@@ -21,6 +22,7 @@ function testMap(options: { floor?: Platform['kind']; wall?: Platform['kind'] | 
 
 function active(map: MapDefinition = testMap(), overrides: Partial<MatchConfig> = {}): BattleSimulation {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0, ...overrides });
+  groundActors(simulation.state);
   simulation.step(FIXED_STEP, new Map());
   simulation.step(FIXED_STEP, new Map());
   simulation.drainEvents();

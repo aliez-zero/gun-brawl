@@ -48,14 +48,15 @@ export class GrenadeSystem {
     actor.bombCooldown = BOMB.cooldown;
     // Throwing is an active combat action; it removes spawn protection immediately.
     actor.protectionRemaining = 0;
+    const airborne = actor.groundedOn === null;
     state.bombs.push({
       id: this.nextBomb++,
       owner: actor.config.id,
       position,
       previous: { ...position },
       velocity: {
-        x: actor.facing * BOMB.throwVelocityX,
-        y: BOMB.throwVelocityY,
+        x: actor.facing * (airborne ? BOMB.airThrowVelocityX : BOMB.throwVelocityX),
+        y: airborne ? BOMB.airDropVelocityY : BOMB.throwVelocityY,
       },
       fuseRemaining: BOMB.fuse,
       radius: BOMB.bodyRadius,

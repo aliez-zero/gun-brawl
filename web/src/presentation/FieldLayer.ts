@@ -146,6 +146,27 @@ export class FieldLayer {
         this.graphics.fillCircle(x, y, BOMB.radius * 0.45 * warnT);
       }
 
+      // 高速下坠炸弹的速降流线与尾迹（直观体现空投炸弹极速砸下）
+      if (bomb.velocity.y > 400) {
+        const streakLen = Math.min(58, (bomb.velocity.y - 320) * 0.045);
+        const speedMag = Math.hypot(bomb.velocity.x, bomb.velocity.y) || 1;
+        const ux = bomb.velocity.x / speedMag;
+        const uy = bomb.velocity.y / speedMag;
+        this.fxGraphics.lineStyle(3.4, 0xffaa44, 0.32);
+        this.fxGraphics.lineBetween(x - ux * streakLen, y - uy * streakLen, x, y);
+        this.fxGraphics.lineStyle(1.6, 0xfff0b8, 0.72);
+        this.fxGraphics.lineBetween(x - ux * streakLen * 0.72, y - uy * streakLen * 0.72, x, y);
+        for (const side of [-7, 7]) {
+          this.fxGraphics.lineStyle(1.2, 0xdff4ff, 0.45);
+          this.fxGraphics.lineBetween(
+            x + side - ux * streakLen * 0.85,
+            y - uy * streakLen * 0.85,
+            x + side - ux * 6,
+            y - uy * 6,
+          );
+        }
+      }
+
       // Ground contact shadow + outer countdown progress ring around the grenade body
       this.graphics.fillStyle(0x060c11, 0.34);
       this.graphics.fillEllipse(x, y + 13, 24, 6.5);

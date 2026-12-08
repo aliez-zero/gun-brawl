@@ -17,10 +17,12 @@ export interface PredictedPose {
   dropRemaining: number;
   impulseX: number;
   impulseY: number;
+  airdropping: boolean;
 }
 
-interface AuthoritativePose extends Omit<PredictedPose, 'dropRemaining'> {
+interface AuthoritativePose extends Omit<PredictedPose, 'dropRemaining' | 'airdropping'> {
   weapon: number;
+  airdropping: number;
   groundedPlatform: number;
   dropPlatform: number;
   dropTimer: number;
@@ -50,6 +52,7 @@ interface Exports {
   gb_set_pose(handle: number, x: number, y: number, vx: number, vy: number, facing: number, grounded: number, jumps: number): void;
   gb_set_impulse(handle: number, x: number, y: number): void;
   gb_set_weapon?(handle: number, weapon: number): void;
+  gb_set_airdropping?(handle: number, airdropping: number): void;
   gb_set_movement_state(handle: number, ground: number, drop: number, dropTimer: number, coyoteTimer: number, jumpTimer: number): void;
   gb_free_solo(handle: number): void;
 }
@@ -61,10 +64,10 @@ export class Predictor {
 
   private constructor(instance: WebAssembly.Instance) {
     this.exports = instance.exports as unknown as Exports;
-    this.posePtr = this.exports.gb_alloc(10 * Float64Array.BYTES_PER_ELEMENT);
+    this.posePtr = this.exports.gb_alloc(11 * Float64Array.BYTES_PER_ELEMENT);
   }
 
-  static async load(url = 'predict.wasm?v=5'): Promise<Predictor | null> {
+  static async load(url = 'predict.wasm?v=6'): Promise<Predictor | null> {
     try {
       const response = await fetch(url);
       if (!response.ok) return null;
@@ -72,7 +75,8 @@ export class Predictor {
       const { instance } = await WebAssembly.instantiate(bytes, {});
       if (typeof instance.exports.gb_set_movement_state !== 'function'
         || typeof instance.exports.gb_set_impulse !== 'function'
-        || typeof instance.exports.gb_set_weapon !== 'function') return null;
+        || typeof instance.exports.gb_set_weapon !== 'function'
+        || typeof instance.exports.gb_set_airdropping !== 'function') return null;
       return new Predictor(instance);
     } catch {
       return null;
@@ -110,7 +114,7 @@ export class Predictor {
 
   pose(handle: number): PredictedPose {
     this.exports.gb_pose(handle, this.posePtr);
-    const view = new Float64Array(this.exports.memory.buffer, this.posePtr, 10);
+    const view = new Float64Array(this.exports.memory.buffer, this.posePtr, 11);
     return {
       x: view[0]!,
       y: view[1]!,
@@ -122,6 +126,7 @@ export class Predictor {
       dropRemaining: view[7]!,
       impulseX: view[8]!,
       impulseY: view[9]!,
+      airdropping: (view[10] ?? 0) !== 0,
     };
   }
 
@@ -138,6 +143,7 @@ export class Predictor {
     );
     this.exports.gb_set_impulse(handle, pose.impulseX, pose.impulseY);
     this.exports.gb_set_weapon?.(handle, pose.weapon);
+    this.exports.gb_set_airdropping?.(handle, pose.airdropping);
     this.exports.gb_set_movement_state(handle, pose.groundedPlatform, pose.dropPlatform,
       pose.dropTimer, pose.coyoteTimer, pose.jumpTimer);
   }

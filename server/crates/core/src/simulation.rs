@@ -3,7 +3,7 @@
 //! Port of `BattleSimulation.step`: life timers, movement, combat, grenades,
 //! ring-outs, drops, match resolution — in that exact order.
 
-use crate::actor::create_actor;
+use crate::actor::{airdrop_spawn_seed, create_actor, pick_airdrop_spawn};
 use crate::combat::{equip_weapon, update_combat};
 use crate::drops::{DropPoolEntry, DropRuntime};
 use crate::grenade::update_grenades;
@@ -27,21 +27,32 @@ pub struct Simulation {
 
 impl Simulation {
     pub fn new(config: MatchConfig, drop_pool: Vec<DropPoolEntry>) -> Self {
+        let airdrop_start = config.mode != GameMode::Training;
+        let mut chosen: Vec<Vec2> = Vec::with_capacity(config.actors.len());
         let actors = config
             .actors
             .iter()
             .enumerate()
             .map(|(index, actor)| {
-                let spawn = config.map.spawns.get(index).copied().unwrap_or(Vec2::ZERO);
+                let spawn = if airdrop_start {
+                    let seed = airdrop_spawn_seed(config.seed, index, 0);
+                    let point = pick_airdrop_spawn(&config.map, seed, &chosen);
+                    chosen.push(point);
+                    point
+                } else {
+                    config.map.spawns.get(index).copied().unwrap_or(Vec2::ZERO)
+                };
                 let starting = actor.sidearm.unwrap_or(config.starting_weapon);
-                create_actor(
+                let mut created = create_actor(
                     actor.clone(),
                     spawn,
                     config.stocks,
                     config.map.width / 2.0,
                     starting,
                     &config.weapons[starting as usize],
-                )
+                );
+                created.airdropping = airdrop_start;
+                created
             })
             .collect();
         let training = (config.mode == GameMode::Training).then(Training::default);
@@ -226,6 +237,7 @@ impl Simulation {
             actor.impulse = Vec2::ZERO;
             actor.facing = facing;
             actor.grounded_on = Some(main.id);
+            actor.airdropping = false;
             actor.jumps_remaining = 2;
             actor.coyote_remaining = 0.0;
             actor.jump_buffer = 0.0;

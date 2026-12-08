@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { FixedStepLoop } from './reference/core/FixedStepLoop';
 import { MatchRunner } from './reference/core/MatchRunner';
@@ -10,6 +11,7 @@ import type { ActorInput, GameMode, MatchConfig } from '../src/game/core/types';
 const empty = new Map<string, ActorInput>();
 function active(overrides: Partial<MatchConfig> = {}, mode: GameMode = 'local-duel'): BattleSimulation {
   const simulation = new BattleSimulation({ ...createMatchConfig(mode, 1234), countdown: 0, ...overrides });
+  groundActors(simulation.state);
   simulation.step(FIXED_STEP, empty);
   simulation.step(FIXED_STEP, empty);
   simulation.drainEvents();
@@ -259,6 +261,7 @@ describe('life and match resolution', () => {
 describe('fixed-step integration', () => {
   it.each([1, 42, 1234])('lets a player chase and shoot the recovering AI out of the arena (seed %i)', (seed) => {
     const runner = new MatchRunner({ ...createMatchConfig('duel-ai', seed), countdown: 0 });
+    groundActors(runner.state);
     let hits = 0;
     for (let frame = 0; frame < 60 * 10 && runner.state.actors[0]!.stats.knockouts === 0; frame++) {
       const events = runner.advance(1000 / 60, () => {

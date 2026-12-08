@@ -51,15 +51,24 @@ fn throw_bomb(
     actor.bombs_remaining -= 1;
     actor.bomb_cooldown = BOMB.cooldown;
     actor.protection_remaining = 0.0;
+    let airborne = actor.grounded_on.is_none();
+    let (vx, vy) = if airborne {
+        (
+            actor.facing as f64 * BOMB.air_throw_velocity_x,
+            BOMB.air_drop_velocity_y,
+        )
+    } else {
+        (
+            actor.facing as f64 * BOMB.throw_velocity_x,
+            BOMB.throw_velocity_y,
+        )
+    };
     bombs.push(Bomb {
         id: *next_bomb,
         owner: actor.config.id,
         position,
         previous: position,
-        velocity: Vec2 {
-            x: actor.facing as f64 * BOMB.throw_velocity_x,
-            y: BOMB.throw_velocity_y,
-        },
+        velocity: Vec2 { x: vx, y: vy },
         fuse_remaining: BOMB.fuse,
         radius: BOMB.body_radius,
     });

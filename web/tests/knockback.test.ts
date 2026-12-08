@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
 import type { WeaponId } from '../src/game/core/types';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import { BASIC_PISTOL, getWeapon, weaponSustainedImpulse } from '../src/content/weapons';
@@ -17,6 +18,7 @@ const map = {
 /** One clean hit at `distance`, then 2.5 s of free movement; returns the push in px. */
 function pushedDistance(id: WeaponId, distance = 150): number {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
+  groundActors(simulation.state);
   simulation.step(FIXED_STEP, new Map());
   simulation.step(FIXED_STEP, new Map());
   const [shooter, target] = simulation.state.actors;
@@ -42,6 +44,7 @@ function pushedDistance(id: WeaponId, distance = 150): number {
  */
 function framesToPush(id: WeaponId): number {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
+  groundActors(simulation.state);
   simulation.step(FIXED_STEP, new Map());
   simulation.step(FIXED_STEP, new Map());
   const [shooter, target] = simulation.state.actors;

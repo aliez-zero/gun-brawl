@@ -125,7 +125,7 @@ pub extern "C" fn gb_step(solo: *mut Solo, move_x: i32, held: u32, edges: u32) {
     unsafe { (*solo).step(input) };
 }
 
-/// Write `[x, y, vx, vy, facing, grounded, jumps, drop_remaining, impulse_x, impulse_y]`.
+/// Write `[x, y, vx, vy, facing, grounded, jumps, drop_remaining, impulse_x, impulse_y, airdropping]`.
 #[no_mangle]
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub extern "C" fn gb_pose(solo: *const Solo, out: *mut f64) {
@@ -148,6 +148,7 @@ pub extern "C" fn gb_pose(solo: *const Solo, out: *mut f64) {
         actor.drop_remaining,
         actor.impulse.x,
         actor.impulse.y,
+        if actor.airdropping { 1.0 } else { 0.0 },
     ];
     unsafe {
         std::ptr::copy_nonoverlapping(pose.as_ptr(), out, pose.len());
@@ -200,6 +201,17 @@ pub extern "C" fn gb_set_weapon(solo: *mut Solo, weapon: u8) {
     }
     let actor = unsafe { &mut (*solo).actor };
     actor.weapon.weapon = weapon;
+}
+
+/// Sync the airdrop parachute descent flag with the authoritative snapshot.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn gb_set_airdropping(solo: *mut Solo, airdropping: u32) {
+    if solo.is_null() {
+        return;
+    }
+    let actor = unsafe { &mut (*solo).actor };
+    actor.airdropping = airdropping != 0;
 }
 
 /// Restore platform and timer state before replaying buffered inputs.

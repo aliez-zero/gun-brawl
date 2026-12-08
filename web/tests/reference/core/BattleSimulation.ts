@@ -1,6 +1,6 @@
 import { DEFAULT_DROP_POOL, STANDARD_DROP_POOL } from '../../../src/content/drops';
 import { getWeapon, WEAPON_SLOTS } from '../../../src/content/weapons';
-import { createActor } from '../../../src/game/core/actors';
+import { airdropSpawnSeed, createActor, pickAirdropSpawn } from '../../../src/game/core/actors';
 import { BOMB } from '../../../src/game/core/constants';
 import { idleInput } from '../../../src/game/core/types';
 import type { ActorInput, BattleEvent, MatchConfig, MatchState, WeaponId } from '../../../src/game/core/types';
@@ -30,11 +30,25 @@ export class BattleSimulation {
       ? []
       : config.dropMode === 'standard' ? STANDARD_DROP_POOL : DEFAULT_DROP_POOL);
     this.trainingSystem = config.mode === 'training' ? new TrainingSystem(config.trainingCompleted) : undefined;
-    this.state = {
-      config, phase: 'countdown', actors: config.actors.map((actor, index) => createActor(
-        actor, config.map.spawns[index]!, config.stocks, config.map.width / 2,
+    const airdropStart = config.mode !== 'training';
+    const chosen: { x: number; y: number }[] = [];
+    const actors = config.actors.map((actor, index) => {
+      const spawn = airdropStart
+        ? (() => {
+          const point = pickAirdropSpawn(config.map, airdropSpawnSeed(config.seed, index, 0), chosen);
+          chosen.push(point);
+          return point;
+        })()
+        : config.map.spawns[index]!;
+      const created = createActor(
+        actor, spawn, config.stocks, config.map.width / 2,
         actor.sidearm ? getWeapon(actor.sidearm) : config.startingWeapon,
-      )),
+      );
+      created.airdropping = airdropStart;
+      return created;
+    });
+    this.state = {
+      config, phase: 'countdown', actors,
       projectiles: [], bombs: [], drops: [], elapsed: 0, remaining: config.duration,
       countdownRemaining: config.countdown, overtime: false, result: null,
       ...(this.trainingSystem ? { training: this.trainingSystem.state } : {}),

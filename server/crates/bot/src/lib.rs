@@ -272,6 +272,48 @@ impl BotController {
         let dy = target_actor.position.y - actor.position.y;
         let distance = dx.abs();
 
+        // 空降缓降期间：优先飘向下方安全平台，顺便朝下方敌人头顶空投炸弹偷袭，不盲目浪费延迟跳。
+        if actor.airdropping {
+            let safe_below = state.config.map.platforms.iter().any(|platform| {
+                actor.position.x >= platform.x + 28.0
+                    && actor.position.x <= platform.x + platform.width - 28.0
+                    && platform.y > actor.position.y
+            });
+            let aim_x = if safe_below && dy > 70.0 && distance < 260.0 {
+                target_actor.position.x
+            } else if let Some(index) =
+                nearest_platform(&state.config.map, actor.position.x, actor.position.y)
+            {
+                let platform = &state.config.map.platforms[index];
+                platform.x + platform.width * 0.5
+            } else {
+                state.config.map.width * 0.5
+            };
+            let delta = aim_x - actor.position.x;
+            let move_x = if delta.abs() < 16.0 {
+                0
+            } else if delta > 0.0 {
+                1
+            } else {
+                -1
+            };
+            let bomb_ambush = actor.bombs_remaining > 0
+                && actor.bomb_cooldown <= 0.0
+                && dy > 90.0
+                && distance < 150.0
+                && self.random.next_f64() < 0.45;
+            let delay_jump = !safe_below && actor.jumps_remaining > 0 && actor.position.y > 260.0;
+            self.held = ActorInput {
+                move_x,
+                jump_pressed: delay_jump,
+                drop_pressed: false,
+                shoot_held: false,
+                bomb_pressed: bomb_ambush,
+                reload_pressed: false,
+            };
+            return self.held;
+        }
+
         let mut move_x: i8 = 0;
         if self.difficulty == Difficulty::Hard && distance < self.profile.preferred {
             move_x = if dx > 0.0 { -1 } else { 1 };

@@ -54,6 +54,7 @@ export function applyActorSnapshot(
   actor.coyoteRemaining = movementTime(wire.coyoteTimer, MOVEMENT.coyoteTime);
   actor.jumpBuffer = movementTime(wire.jumpTimer, MOVEMENT.inputBuffer);
   actor.jumpsRemaining = (wire.flags >> 1) & 3;
+  actor.airdropping = (wire.flags & 8) !== 0;
   actor.moveVelocity = wire.vx / 8;
   actor.verticalVelocity = wire.vy / 8;
   actor.impulse = velocity(wire.impulseX, wire.impulseY);
