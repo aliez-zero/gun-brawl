@@ -18,13 +18,11 @@ export const RESPAWN_DELAY = 1;
 export const PROTECTION_TIME = 1.5;
 export const HIT_CREDIT_WINDOW = 5;
 export const AIRDROP = {
-  /** 空降入场高度（位于屏幕顶部安全区内，距顶部出界线留足余量）。 */
-  spawnY: 36,
-  /** 缓降终端速度（px/s），落到中下层主平台约 5 秒。 */
-  fallSpeed: 98,
-  /** 缓降期间的柔和重力（px/s^2）。 */
-  gravity: 480,
-  /** 空降中按跳跃的向上提拉速度（px/s），最多可跳两次延迟落地。 */
+  /** 极高空入场起始高度（屏幕上方之外，自由加速俯冲入场）。 */
+  spawnY: -1150,
+  /** 高空俯冲重力加速度（px/s^2），无匀速封顶，自由加速约 4.6–5.0 秒落地。 */
+  gravity: 160,
+  /** 空降中按跳跃的向上拉升速度（px/s），最多可跳两次延迟落地。 */
   jumpVelocity: 260,
   /** 采样平台安全落点时相对平台左右端点的安全边距（px）。 */
   edgeMargin: 36,

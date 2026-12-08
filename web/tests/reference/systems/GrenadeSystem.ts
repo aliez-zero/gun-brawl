@@ -56,7 +56,7 @@ export class GrenadeSystem {
       previous: { ...position },
       velocity: {
         x: actor.facing * (airborne ? BOMB.airThrowVelocityX : BOMB.throwVelocityX),
-        y: airborne ? BOMB.airDropVelocityY : BOMB.throwVelocityY,
+        y: airborne ? Math.max(0, actor.verticalVelocity) + BOMB.airDropVelocityY : BOMB.throwVelocityY,
       },
       fuseRemaining: BOMB.fuse,
       radius: BOMB.bodyRadius,

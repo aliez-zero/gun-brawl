@@ -10,6 +10,7 @@ import { idleInput, weaponMobility } from '../src/game/core/types';
 import type { MapDefinition, WeaponId } from '../src/game/core/types';
 import { trailStyle } from '../src/presentation/ProjectileStyle';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { equipWeapon } from './reference/systems/WeaponSystem';
 
 const LAB_MAP: MapDefinition = {
@@ -24,6 +25,7 @@ const LAB_MAP: MapDefinition = {
 
 function setupLab(weaponId: WeaponId, shooterX = 1000, targetX = 1200, targetY = 600) {
   const sim = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map: LAB_MAP, countdown: 0 });
+  groundActors(sim.state);
   sim.step(FIXED_STEP, new Map());
   sim.step(FIXED_STEP, new Map());
   const [shooter, target] = sim.state.actors;

@@ -16,6 +16,7 @@ export function respawnActor(actor: ActorState, state: MatchState): void {
     actor.config.sidearm ? getWeapon(actor.config.sidearm) : state.config.startingWeapon,
   );
   fresh.airdropping = true;
+  fresh.protectionRemaining = 0;
   Object.assign(actor, fresh);
   actor.stats = stats;
 }

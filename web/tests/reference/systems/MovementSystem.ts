@@ -1,4 +1,4 @@
-import { ACTOR_HEIGHT, ACTOR_WIDTH, AIRDROP, MOVEMENT } from '../../../src/game/core/constants';
+import { ACTOR_HEIGHT, ACTOR_WIDTH, AIRDROP, MOVEMENT, PROTECTION_TIME } from '../../../src/game/core/constants';
 import { approach } from '../core/math';
 import { weaponMobility } from '../../../src/game/core/types';
 import type { ActorInput, ActorState, MapDefinition } from '../../../src/game/core/types';
@@ -47,7 +47,7 @@ export function moveActor(actor: ActorState, input: ActorInput, map: MapDefiniti
   actor.impulse.x *= decay;
   actor.impulse.y *= decay;
   if (actor.airdropping) {
-    actor.verticalVelocity = Math.min(AIRDROP.fallSpeed, actor.verticalVelocity + AIRDROP.gravity * dt);
+    actor.verticalVelocity += AIRDROP.gravity * dt;
   } else {
     // Ascent scales gravity by scale^2 to keep apex height invariant; descent scales by 1/scale
     // so heavier weapons feel heavier on the way down instead of floaty.
@@ -83,9 +83,13 @@ export function moveActor(actor: ActorState, input: ActorInput, map: MapDefiniti
       actor.position.y = platform.y;
       actor.verticalVelocity = 0;
       actor.impulse.y = 0;
+      const landedFromAirdrop = Boolean(actor.airdropping);
       actor.groundedOn = platform.id;
       actor.airdropping = false;
       actor.jumpsRemaining = 2;
+      if (landedFromAirdrop) {
+        actor.protectionRemaining = Math.max(actor.protectionRemaining, PROTECTION_TIME);
+      }
     } else if (platform.kind === 'solid' && old.y - ACTOR_HEIGHT >= platform.y + platform.height && actor.position.y - ACTOR_HEIGHT < platform.y + platform.height) {
       actor.position.y = platform.y + platform.height + ACTOR_HEIGHT;
       actor.verticalVelocity = Math.max(0, actor.verticalVelocity);

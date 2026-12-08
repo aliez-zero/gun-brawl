@@ -67,7 +67,7 @@ export class Predictor {
     this.posePtr = this.exports.gb_alloc(11 * Float64Array.BYTES_PER_ELEMENT);
   }
 
-  static async load(url = 'predict.wasm?v=6'): Promise<Predictor | null> {
+  static async load(url = 'predict.wasm?v=7'): Promise<Predictor | null> {
     try {
       const response = await fetch(url);
       if (!response.ok) return null;

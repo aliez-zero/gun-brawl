@@ -18,7 +18,7 @@ function isOut(actor: ActorState, state: MatchState): boolean {
   const { left, right, top, bottom } = state.config.map.bounds;
   return actor.position.x + ACTOR_WIDTH / 2 < left
     || actor.position.x - ACTOR_WIDTH / 2 > right
-    || actor.position.y < top
+    || (!actor.airdropping && actor.position.y < top)
     || actor.position.y - ACTOR_HEIGHT > bottom;
 }
 

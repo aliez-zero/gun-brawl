@@ -45,6 +45,7 @@ export class BattleSimulation {
         actor.sidearm ? getWeapon(actor.sidearm) : config.startingWeapon,
       );
       created.airdropping = airdropStart;
+      if (airdropStart) created.protectionRemaining = 0;
       return created;
     });
     this.state = {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createMatchConfig } from '../src/content/matches';
 import { getWeapon } from '../src/content/weapons';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { FIXED_STEP, ROCKET_SELF_IMPULSE_SCALE } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import type { MapDefinition } from '../src/game/core/types';
@@ -17,6 +18,7 @@ const map: MapDefinition = {
 
 function directHit(id: 'm72' | 'rpg7' | 'at4') {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
+  groundActors(simulation.state);
   simulation.step(FIXED_STEP, new Map());
   simulation.step(FIXED_STEP, new Map());
   const [shooter, target] = simulation.state.actors;

@@ -27,7 +27,7 @@ fn is_out(actor: &crate::types::ActorState, map: &crate::types::MapDef) -> bool 
     let bounds = map.bounds;
     actor.position.x + ACTOR_WIDTH / 2.0 < bounds.left
         || actor.position.x - ACTOR_WIDTH / 2.0 > bounds.right
-        || actor.position.y < bounds.top
+        || (!actor.airdropping && actor.position.y < bounds.top)
         || actor.position.y - ACTOR_HEIGHT > bounds.bottom
 }
 

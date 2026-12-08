@@ -1,3 +1,4 @@
+import { PROTECTION_TIME } from '../../../src/game/core/constants';
 import type { MatchState } from '../../../src/game/core/types';
 
 /**
@@ -20,6 +21,7 @@ export function groundActors(state: MatchState): void {
     actor.facing = spawn.x < centerX ? 1 : -1;
     actor.groundedOn = support?.id ?? null;
     actor.airdropping = false;
+    actor.protectionRemaining = PROTECTION_TIME;
     actor.jumpsRemaining = 2;
   });
 }

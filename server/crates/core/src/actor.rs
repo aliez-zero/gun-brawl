@@ -164,6 +164,7 @@ pub fn respawn_actor(state: &mut MatchState, index: usize) {
     let stats = state.actors[index].stats;
     let mut fresh = create_actor(config, spawn, stocks, center_x, starting, &definition);
     fresh.airdropping = true;
+    fresh.protection_remaining = 0.0;
     fresh.stats = stats;
     state.actors[index] = fresh;
 }

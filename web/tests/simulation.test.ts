@@ -180,6 +180,10 @@ describe('life and match resolution', () => {
     expect(simulation.state.phase).toBe('playing');
     tick(simulation, 61);
     expect(simulation.state.actors[1]!.status).toBe('alive');
+    expect(simulation.state.actors[1]!.airdropping).toBe(true);
+    // 落地后立即获得落地无敌保护
+    for (let i = 0; i < 420 && simulation.state.actors[1]!.groundedOn === null; i++) tick(simulation, 1);
+    expect(simulation.state.actors[1]!.groundedOn).not.toBeNull();
     expect(simulation.state.actors[1]!.protectionRemaining).toBeGreaterThan(1);
   });
 

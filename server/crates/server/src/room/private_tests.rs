@@ -924,10 +924,10 @@ fn training_range_supports_distance_presets_immediate_drop_and_four_dummy_modes(
 
 #[test]
 fn airdrop_spawn_descends_in_about_five_seconds_allows_two_delay_jumps_and_fast_air_bombs() {
-    use gunbrawl_core::constants::{AIRDROP, BOMB};
+    use gunbrawl_core::constants::{AIRDROP, BOMB, PROTECTION_TIME};
     use gunbrawl_proto::EDGE_BOMB;
 
-    // 1. 开局进入随机安全空域空降，快照 flags bit 3 同步 airdropping = true
+    // 1. 开局进入极高空加速空降，快照 flags bit 3 同步 airdropping = true，落地前无无敌
     let (mut room, _rx) = start(setup("local-duel", &[1, 2])).unwrap();
     advance(&mut room, 182);
     let start_snap = snapshot(&room);
@@ -941,10 +941,11 @@ fn airdrop_spawn_descends_in_about_five_seconds_allows_two_delay_jumps_and_fast_
         2,
         "airdrop starts with 2 delay jumps"
     );
+    assert_eq!(start_snap.actors[0].protection, 0);
     let y0 = room.simulation.as_ref().unwrap().state.actors[0].position.y;
     assert!((y0 - AIRDROP.spawn_y).abs() < 4.0);
 
-    // 2. 空降一开始即可延迟跳两次并空投高速炸弹（比人快得多）
+    // 2. 空降一开始即可延迟跳两次并空投高速炸弹（比加速中的人快得多）
     input(&mut room, 0, 1, 1, 0, EDGE_JUMP | EDGE_BOMB);
     advance(&mut room, 2);
     let after_first = snapshot(&room);
@@ -964,30 +965,43 @@ fn airdrop_spawn_descends_in_about_five_seconds_allows_two_delay_jumps_and_fast_
         );
     }
 
-    // 第 2 次延迟跳成功，第 3 次跳不再生效
+    // 第 2 次延迟跳成功
     input(&mut room, 0, 2, 0, 0, EDGE_JUMP);
     advance(&mut room, 2);
     assert_eq!((snapshot(&room).actors[0].flags >> 1) & 3, 0);
 
-    // 3. 自由空降约 5 秒内落地并自动收伞（flags bit 3 清零）
+    // 3. 自由加速下落约 5 秒落地，无匀速封顶，落地瞬间立即获得落地无敌时间
     let (mut freefall, _rx2) = start(setup("local-duel", &[1, 2])).unwrap();
     advance(&mut freefall, 182);
     let mut land_ticks = 0u32;
+    let mut vy_before_land = 0.0;
     for tick in 1..=450 {
+        let prev_vy = freefall.simulation.as_ref().unwrap().state.actors[0].vertical_velocity;
         freefall.step();
         if freefall.simulation.as_ref().unwrap().state.actors[0]
             .grounded_on
             .is_some()
         {
+            vy_before_land = prev_vy;
             land_ticks = tick;
             break;
         }
     }
+    let prot_at_landing =
+        freefall.simulation.as_ref().unwrap().state.actors[0].protection_remaining;
     advance(&mut freefall, 2);
     let land_secs = land_ticks as f64 / 60.0;
     assert!(
-        (3.4..=6.4).contains(&land_secs),
-        "airdrop freefall should land around ~5s depending on deck height, got {land_secs:.2}s"
+        (3.8..=5.6).contains(&land_secs),
+        "high-altitude freefall should land in ~5s, got {land_secs:.2}s"
+    );
+    assert!(
+        vy_before_land > 550.0,
+        "freefall should accelerate continuously, got vy={vy_before_land}"
+    );
+    assert!(
+        (prot_at_landing - PROTECTION_TIME).abs() < 0.1,
+        "landing from airdrop must grant invulnerability, got {prot_at_landing}"
     );
     assert_eq!(
         snapshot(&freefall).actors[0].flags & 8,

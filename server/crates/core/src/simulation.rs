@@ -52,6 +52,9 @@ impl Simulation {
                     &config.weapons[starting as usize],
                 );
                 created.airdropping = airdrop_start;
+                if airdrop_start {
+                    created.protection_remaining = 0.0;
+                }
                 created
             })
             .collect();

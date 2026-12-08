@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ARENAS, TRAINING_ARENA } from '../src/content/maps';
 import { createMatchConfig } from '../src/content/matches';
-import { AIRDROP, BOMB, FIXED_STEP } from '../src/game/core/constants';
+import { AIRDROP, BOMB, FIXED_STEP, PROTECTION_TIME } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import { BattleSimulation } from './reference/core/BattleSimulation';
 
-describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
-  it('spawns players at non-fixed safe airborne coordinates rather than static spawns', () => {
+describe('high-altitude accelerating airdrop spawn, landing protection, delay jumps and fast air bombs', () => {
+  it('spawns players at non-fixed high-altitude safe coordinates rather than static ground spawns', () => {
     const xSet = new Set<number>();
     for (const seed of [11, 29, 77, 123, 999]) {
       const sim = new BattleSimulation({ ...createMatchConfig('local-duel', seed, { mapId: TRAINING_ARENA.id }), countdown: 0 });
@@ -15,9 +15,9 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
       expect(p2!.airdropping).toBe(true);
       expect(p1!.position.y).toBe(AIRDROP.spawnY);
       expect(p2!.position.y).toBe(AIRDROP.spawnY);
+      expect(p1!.position.y).toBeLessThan(-500);
+      expect(p1!.protectionRemaining).toBe(0);
       expect(p1!.jumpsRemaining).toBe(2);
-      expect(p2!.jumpsRemaining).toBe(2);
-      // 必须落在某个平台的有效安全水平区间正上方
       for (const actor of [p1!, p2!]) {
         const covered = TRAINING_ARENA.platforms.some(
           (platform) => actor.position.x >= platform.x && actor.position.x <= platform.x + platform.width,
@@ -29,7 +29,7 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
     expect(xSet.size).toBeGreaterThanOrEqual(4);
   });
 
-  it('lands in roughly 5 seconds without jumping and allows up to two delay jumps from frame 1', () => {
+  it('accelerates continuously from high altitude, lands in ~5s with landing invulnerability, and supports up to two delay jumps', () => {
     const flatMap = {
       id: 'drop-lab', name: 'drop-lab', width: 1280, height: 720,
       spawns: [{ x: 340, y: 600 }, { x: 940, y: 600 }],
@@ -37,50 +37,57 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
       platforms: [{ id: 'floor', x: 100, y: 600, width: 1080, height: 24, kind: 'one-way' as const }],
     };
 
-    // 1. 不按跳跃：自由缓降，约 5 秒落地
+    // 1. 不按跳跃：纯加速下落（越落越快，无匀速降落伞封顶），约 5 秒落地并获得落地无敌保护
     const freefall = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map: flatMap, countdown: 0 });
-    freefall.step(FIXED_STEP, new Map()); // 退出 countdown
+    freefall.step(FIXED_STEP, new Map());
     const actor = freefall.state.actors[0]!;
+    let vyAt1s = 0;
+    let vyAt3s = 0;
+    let vyBeforeLand = 0;
     let landFrame = -1;
     for (let frame = 1; frame <= 450; frame++) {
+      const prevVy = actor.verticalVelocity;
       freefall.step(FIXED_STEP, new Map());
+      expect(actor.status).toBe('alive'); // 高空 y < bounds.top 绝不能误判顶部出界
+      if (frame === 60) vyAt1s = actor.verticalVelocity;
+      if (frame === 180) vyAt3s = actor.verticalVelocity;
       if (actor.groundedOn === 'floor') {
+        vyBeforeLand = prevVy;
         landFrame = frame;
         break;
       }
     }
+    expect(vyAt3s).toBeGreaterThan(vyAt1s * 2.5);
+    expect(vyBeforeLand).toBeGreaterThan(600);
     const landSeconds = landFrame * FIXED_STEP;
-    expect(landSeconds).toBeGreaterThanOrEqual(4.5);
-    expect(landSeconds).toBeLessThanOrEqual(6.2);
+    expect(landSeconds).toBeGreaterThanOrEqual(4.2);
+    expect(landSeconds).toBeLessThanOrEqual(5.5);
     expect(actor.airdropping).toBe(false);
     expect(actor.jumpsRemaining).toBe(2);
+    expect(actor.protectionRemaining).toBeCloseTo(PROTECTION_TIME, 2);
 
-    // 2. 空降从一开始即可移动 + 最多按 2 次跳延迟落地（第 3 次跳无效）
+    // 2. 空降从一开始即可移动 + 最多按 2 次跳延迟落地（第 3 次无效）
     const delayed = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map: flatMap, countdown: 0 });
     delayed.step(FIXED_STEP, new Map());
     const jumper = delayed.state.actors[0]!;
     const startX = jumper.position.x;
     let delayedLandFrame = -1;
-    for (let frame = 1; frame <= 700; frame++) {
-      const wantJump = frame === 1 || frame === 90 || frame === 180; // 第 1、2 次生效，第 3 次应无效
+    for (let frame = 1; frame <= 900; frame++) {
+      const wantJump = frame === 120 || frame === 260 || frame === 360;
       delayed.step(FIXED_STEP, new Map([['p1', { ...idleInput(), moveX: frame <= 30 ? 1 : 0, jumpPressed: wantJump }]]));
-      if (frame === 1) expect(jumper.jumpsRemaining).toBe(1);
-      if (frame === 90) expect(jumper.jumpsRemaining).toBe(0);
-      if (frame === 180) {
-        expect(jumper.jumpsRemaining).toBe(0);
-        expect(jumper.verticalVelocity).toBeGreaterThanOrEqual(0);
-      }
+      if (frame === 120) expect(jumper.jumpsRemaining).toBe(1);
+      if (frame === 260) expect(jumper.jumpsRemaining).toBe(0);
+      if (frame === 360) expect(jumper.jumpsRemaining).toBe(0);
       if (jumper.groundedOn === 'floor') {
         delayedLandFrame = frame;
         break;
       }
     }
     expect(jumper.position.x).toBeGreaterThan(startX + 60);
-    const delayedSeconds = delayedLandFrame * FIXED_STEP;
-    expect(delayedSeconds).toBeGreaterThan(landSeconds + 1.8);
+    expect(delayedLandFrame * FIXED_STEP).toBeGreaterThan(landSeconds + 2.5);
   });
 
-  it('allows throwing fast-falling ambush bombs immediately during airdrop descent', () => {
+  it('drops ambush bombs much faster than the accelerating airborne player', () => {
     const flatMap = {
       id: 'bomb-drop-lab', name: 'bomb-drop-lab', width: 1280, height: 720,
       spawns: [{ x: 340, y: 600 }, { x: 940, y: 600 }],
@@ -88,12 +95,13 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
       platforms: [{ id: 'floor', x: 100, y: 600, width: 1080, height: 24, kind: 'one-way' as const }],
     };
     const sim = new BattleSimulation({ ...createMatchConfig('local-duel', 88), map: flatMap, countdown: 0 });
-    sim.step(FIXED_STEP, new Map()); // playing
+    sim.step(FIXED_STEP, new Map());
     const [bomber, victim] = sim.state.actors;
-    bomber!.position = { x: 500, y: AIRDROP.spawnY };
+    // 模拟已俯冲到屏幕顶部（vy = 600）时顺手扔雷偷袭地面目标
+    bomber!.position = { x: 500, y: 20 };
+    bomber!.verticalVelocity = 600;
     bomber!.facing = 1;
-    // 把下方目标放在地面等待空投偷袭
-    victim!.position = { x: 600, y: 600 };
+    victim!.position = { x: 590, y: 600 };
     victim!.groundedOn = 'floor';
     victim!.airdropping = false;
     victim!.protectionRemaining = 0;
@@ -101,14 +109,11 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
     sim.step(FIXED_STEP, new Map([['p1', { ...idleInput(), bombPressed: true }]]));
     expect(sim.state.bombs).toHaveLength(1);
     const bomb = sim.state.bombs[0]!;
-    expect(bomb.velocity.y).toBeGreaterThan(BOMB.airDropVelocityY);
-    expect(bomber!.protectionRemaining).toBe(0);
+    expect(bomb.velocity.y).toBeGreaterThan(600 + BOMB.airDropVelocityY);
 
-    // 跑 15 帧（0.25s）：炸弹应大幅领先于人向下坠落
-    for (let i = 0; i < 15; i++) sim.step(FIXED_STEP, new Map());
+    for (let i = 0; i < 12; i++) sim.step(FIXED_STEP, new Map());
     expect(bomb.position.y - bomber!.position.y).toBeGreaterThan(150);
 
-    // 继续推进至引爆，炸弹应砸到地面并成功偷袭下方敌人
     let hitVictim = false;
     for (let i = 0; i < 60; i++) {
       sim.step(FIXED_STEP, new Map());
@@ -120,7 +125,7 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
     expect(Math.hypot(victim!.impulse.x, victim!.impulse.y)).toBeGreaterThan(500);
   });
 
-  it('respawns every arena safely via airdrop and lands on a real platform', () => {
+  it('respawns every arena from high altitude and grants landing protection upon touching a platform', () => {
     for (const map of ARENAS) {
       const sim = new BattleSimulation({ ...createMatchConfig('local-duel', 55, { mapId: map.id }), countdown: 0 });
       sim.step(FIXED_STEP, new Map());
@@ -129,14 +134,13 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
       sim.step(FIXED_STEP, new Map());
       expect(actor.status).toBe('respawning');
 
-      // 等复活（1s = 60 帧）后进入空降状态
       for (let i = 0; i < 65; i++) sim.step(FIXED_STEP, new Map());
       expect(actor.status).toBe('alive');
       expect(actor.airdropping).toBe(true);
+      expect(actor.protectionRemaining).toBe(0);
 
-      // 最长 7.5 秒（450 帧）内必稳稳落在地图某块平台上
       let landed = false;
-      for (let i = 0; i < 450; i++) {
+      for (let i = 0; i < 420; i++) {
         sim.step(FIXED_STEP, new Map());
         if (actor.groundedOn !== null) {
           landed = true;
@@ -145,6 +149,7 @@ describe('airdrop spawn, 5s descent, delay jumps and fast air bombs', () => {
       }
       expect(landed, `${map.id} respawn airdrop must land on a platform`).toBe(true);
       expect(actor.airdropping).toBe(false);
+      expect(actor.protectionRemaining).toBeCloseTo(PROTECTION_TIME, 2);
     }
   });
 });

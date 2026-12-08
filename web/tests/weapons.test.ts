@@ -3,6 +3,7 @@ import { createMatchConfig } from '../src/content/matches';
 import { BASIC_PISTOL, CANNON, GATLING, HELLFIRE, RIFLE, ROCKET, SHOTGUN, SMG, SNIPER, WEAPONS, createWeapon, getWeapon } from '../src/content/weapons';
 import { BotController } from './reference/ai/BotController';
 import { BattleSimulation } from './reference/core/BattleSimulation';
+import { groundActors } from './reference/core/groundActors';
 import { FIXED_STEP } from '../src/game/core/constants';
 import { idleInput } from '../src/game/core/types';
 import type { MapDefinition, MatchConfig } from '../src/game/core/types';
@@ -10,6 +11,7 @@ import { equipWeapon, hasAmmo, refillWeapon, revertToPistol } from './reference/
 
 function active(overrides: Partial<MatchConfig> = {}): BattleSimulation {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), countdown: 0, ...overrides });
+  groundActors(simulation.state);
   simulation.step(FIXED_STEP, new Map());
   simulation.step(FIXED_STEP, new Map());
   simulation.drainEvents();

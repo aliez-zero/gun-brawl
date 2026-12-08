@@ -55,7 +55,7 @@ fn throw_bomb(
     let (vx, vy) = if airborne {
         (
             actor.facing as f64 * BOMB.air_throw_velocity_x,
-            BOMB.air_drop_velocity_y,
+            actor.vertical_velocity.max(0.0) + BOMB.air_drop_velocity_y,
         )
     } else {
         (
@@ -337,7 +337,10 @@ mod tests {
         let empty: InputTable = [None; 4];
         for step in 0..4u32 {
             sim.state.actors[0].position = Vec2 { x: 100.0, y: 500.0 };
+            sim.state.actors[0].airdropping = false;
             sim.state.actors[1].position = Vec2 { x: 600.0, y: 500.0 };
+            sim.state.actors[1].airdropping = false;
+            sim.state.actors[1].protection_remaining = 0.0;
             sim.state.actors[1].impulse = Vec2::ZERO;
             sim.state.actors[1].move_velocity = 0.0;
             sim.state.actors[1].vertical_velocity = 0.0;

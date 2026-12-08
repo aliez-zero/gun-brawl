@@ -3,7 +3,7 @@
 //! Direct port of `web/tests/reference/systems/MovementSystem.ts`; every comparison and
 //! epsilon is kept so the golden replay stays inside a pixel.
 
-use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, AIRDROP, MOVEMENT};
+use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, AIRDROP, MOVEMENT, PROTECTION_TIME};
 use crate::math::{approach, pow};
 use crate::types::{ActorInput, ActorState, ActorStatus, MapDef, PlatformKind};
 
@@ -91,11 +91,9 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     let decay = pow(0.5, dt / MOVEMENT.impulse_half_life);
     actor.impulse.x *= decay;
     actor.impulse.y *= decay;
-    // During airdrop descent, parachute drag caps self-fall speed so landing takes ~5 s
-    // without ever clamping external knockback impulse.
+    // High-altitude freefall accelerates continuously without a parachute speed cap.
     if actor.airdropping {
-        actor.vertical_velocity =
-            (actor.vertical_velocity + AIRDROP.gravity * dt).min(AIRDROP.fall_speed);
+        actor.vertical_velocity += AIRDROP.gravity * dt;
     } else {
         // Ascent uses `gravity * scale^2` so apex height `v0^2 / (2g)` stays invariant even as
         // jump take-off slows down; descent uses `gravity / scale` so heavier guns fall faster
@@ -151,9 +149,13 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
             actor.position.y = platform.y;
             actor.vertical_velocity = 0.0;
             actor.impulse.y = 0.0;
+            let landed_from_airdrop = actor.airdropping;
             actor.grounded_on = Some(platform.id);
             actor.airdropping = false;
             actor.jumps_remaining = 2;
+            if landed_from_airdrop {
+                actor.protection_remaining = actor.protection_remaining.max(PROTECTION_TIME);
+            }
         } else if platform.kind == PlatformKind::Solid
             && old.y - ACTOR_HEIGHT >= platform.y + platform.height
             && actor.position.y - ACTOR_HEIGHT < platform.y + platform.height

@@ -167,37 +167,30 @@ export class ArenaRenderer {
         g.strokeEllipse(x, y - 40, 65, 98);
       }
       if (actor.airdropping) {
-        // 战术空降伞 + 剩余延迟跳提示光点（落地瞬间自动收伞）
-        const sway = Math.sin(this.clock * 4.2 + index * 1.7) * 3.5 - (actor.moveVelocity / 300) * 6;
-        const cx = x + sway;
-        const cy = y - 84;
-        const radius = 34;
-        // 4 根牵引伞绳连到角色肩部
-        g.lineStyle(1.3, 0xd8e8dc, 0.72);
-        for (const offset of [-28, -11, 11, 28]) {
-          const shoulderX = x + (offset < 0 ? -9 : 9);
-          g.lineBetween(cx + offset, cy + 1, shoulderX, y - 46);
-        }
-        // 半圆弧形战术伞盖（底部深色衬里 + 主阵营色伞面 + 肋条与顶部高光）
-        g.fillStyle(0x16242a, 0.92);
-        g.slice(cx, cy + 2, radius, Math.PI, Math.PI * 2, false);
-        g.fillPath();
-        g.fillStyle(actor.config.color, 0.88);
-        g.slice(cx, cy + 1, radius - 2, Math.PI, Math.PI * 2, false);
-        g.fillPath();
-        g.lineStyle(1.8, 0xf2f8ea, 0.72);
-        g.beginPath();
-        g.arc(cx, cy + 1, radius - 2, Math.PI, Math.PI * 2, false);
-        g.strokePath();
-        g.lineStyle(1.2, 0x101c22, 0.55);
-        for (const rib of [-14, 0, 14]) {
-          g.lineBetween(cx + rib, cy + 1, cx + rib * 0.35, cy - radius + 5);
-        }
-        // 伞下方 2 个小光点显示剩余空降延迟跳次数
-        for (let pip = 0; pip < 2; pip++) {
-          const lit = pip < actor.jumpsRemaining;
-          g.fillStyle(lit ? 0xc8ff68 : 0x2a3b3c, lit ? 0.95 : 0.65);
-          g.fillCircle(cx + (pip === 0 ? -6 : 6), cy + 7, 2.4);
+        if (y < 32) {
+          // 极高空屏外阶段：顶部阵营色落点指引箭头 + 垂线 + 剩余延迟跳双点（无降落伞）
+          const ix = Phaser.Math.Clamp(x, 44, 1236);
+          const iy = 94;
+          const pulse = 0.5 + 0.5 * Math.sin(this.clock * 10 + index);
+          g.lineStyle(1.4, actor.config.color, 0.22 + 0.18 * pulse);
+          g.lineBetween(ix, iy + 8, ix, 640);
+          g.fillStyle(actor.config.color, 0.92);
+          g.fillTriangle(ix, iy + 9, ix - 8, iy - 3, ix + 8, iy - 3);
+          g.lineStyle(1.5, 0xf2f8ea, 0.78);
+          g.strokeTriangle(ix, iy + 9, ix - 8, iy - 3, ix + 8, iy - 3);
+          for (let pip = 0; pip < 2; pip++) {
+            const lit = pip < actor.jumpsRemaining;
+            g.fillStyle(lit ? 0xc8ff68 : 0x2a3b3c, lit ? 0.95 : 0.6);
+            g.fillCircle(ix + (pip === 0 ? -5 : 5), iy - 9, 2.2);
+          }
+        } else if (actor.verticalVelocity > 150) {
+          // 入屏高速自由落体俯冲风痕
+          const trail = Math.min(72, (actor.verticalVelocity - 100) * 0.11);
+          g.lineStyle(2.2, actor.config.color, 0.35);
+          g.lineBetween(x, y - 48 - trail, x, y - 46);
+          g.lineStyle(1.4, 0xebf8ff, 0.52);
+          g.lineBetween(x - 13, y - 34 - trail * 0.75, x - 13, y - 30);
+          g.lineBetween(x + 13, y - 34 - trail * 0.75, x + 13, y - 30);
         }
       }
       if (actor.weapon.definition.tier === 'ultimate') {
