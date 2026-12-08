@@ -41,15 +41,13 @@ pub const HIT_CREDIT_WINDOW: f64 = 5.0;
 
 pub struct AirdropParams {
     pub spawn_y: f64,
-    pub gravity: f64,
-    pub jump_velocity: f64,
+    pub terminal_speed: f64,
     pub edge_margin: f64,
 }
 
 pub const AIRDROP: AirdropParams = AirdropParams {
-    spawn_y: -1150.0,
-    gravity: 160.0,
-    jump_velocity: 260.0,
+    spawn_y: -3800.0,
+    terminal_speed: 900.0,
     edge_margin: 36.0,
 };
 

@@ -18,12 +18,10 @@ export const RESPAWN_DELAY = 1;
 export const PROTECTION_TIME = 1.5;
 export const HIT_CREDIT_WINDOW = 5;
 export const AIRDROP = {
-  /** 极高空入场起始高度（屏幕上方之外，自由加速俯冲入场）。 */
-  spawnY: -1150,
-  /** 高空俯冲重力加速度（px/s^2），无匀速封顶，自由加速约 4.6–5.0 秒落地。 */
-  gravity: 160,
-  /** 空降中按跳跃的向上拉升速度（px/s），最多可跳两次延迟落地。 */
-  jumpVelocity: 260,
+  /** 极高空入场起始高度，采用游戏本体正常重力自由落体约 5 秒落地。 */
+  spawnY: -3800,
+  /** 高空自由落体的空气终端速度（px/s），既保持高速砸落冲击感又避免单帧穿台。 */
+  terminalSpeed: 900,
   /** 采样平台安全落点时相对平台左右端点的安全边距（px）。 */
   edgeMargin: 36,
 } as const;

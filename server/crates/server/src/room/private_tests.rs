@@ -992,12 +992,12 @@ fn airdrop_spawn_descends_in_about_five_seconds_allows_two_delay_jumps_and_fast_
     advance(&mut freefall, 2);
     let land_secs = land_ticks as f64 / 60.0;
     assert!(
-        (3.8..=5.6).contains(&land_secs),
+        (4.2..=5.8).contains(&land_secs),
         "high-altitude freefall should land in ~5s, got {land_secs:.2}s"
     );
     assert!(
-        vy_before_land > 550.0,
-        "freefall should accelerate continuously, got vy={vy_before_land}"
+        vy_before_land >= AIRDROP.terminal_speed - 1.0,
+        "freefall should accelerate to full terminal speed, got vy={vy_before_land}"
     );
     assert!(
         (prot_at_landing - PROTECTION_TIME).abs() < 0.1,

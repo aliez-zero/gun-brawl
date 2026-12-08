@@ -37,54 +37,53 @@ describe('high-altitude accelerating airdrop spawn, landing protection, delay ju
       platforms: [{ id: 'floor', x: 100, y: 600, width: 1080, height: 24, kind: 'one-way' as const }],
     };
 
-    // 1. 不按跳跃：纯加速下落（越落越快，无匀速降落伞封顶），约 5 秒落地并获得落地无敌保护
+    // 1. 不按跳跃：使用正常 1800 重力从极高空自由落体，约 5 秒高速落地并获得落地无敌保护
     const freefall = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map: flatMap, countdown: 0 });
     freefall.step(FIXED_STEP, new Map());
     const actor = freefall.state.actors[0]!;
-    let vyAt1s = 0;
-    let vyAt3s = 0;
+    let vyAtQuarterSec = 0;
     let vyBeforeLand = 0;
     let landFrame = -1;
     for (let frame = 1; frame <= 450; frame++) {
       const prevVy = actor.verticalVelocity;
       freefall.step(FIXED_STEP, new Map());
       expect(actor.status).toBe('alive'); // 高空 y < bounds.top 绝不能误判顶部出界
-      if (frame === 60) vyAt1s = actor.verticalVelocity;
-      if (frame === 180) vyAt3s = actor.verticalVelocity;
+      if (frame === 15) vyAtQuarterSec = actor.verticalVelocity;
       if (actor.groundedOn === 'floor') {
         vyBeforeLand = prevVy;
         landFrame = frame;
         break;
       }
     }
-    expect(vyAt3s).toBeGreaterThan(vyAt1s * 2.5);
-    expect(vyBeforeLand).toBeGreaterThan(600);
+    // 0.25s 时已按正常 1800 重力加速至 ~450 px/s，着陆瞬间达到终端自由落体高速 900 px/s
+    expect(vyAtQuarterSec).toBeGreaterThan(400);
+    expect(vyBeforeLand).toBeGreaterThanOrEqual(AIRDROP.terminalSpeed - 1);
     const landSeconds = landFrame * FIXED_STEP;
-    expect(landSeconds).toBeGreaterThanOrEqual(4.2);
-    expect(landSeconds).toBeLessThanOrEqual(5.5);
+    expect(landSeconds).toBeGreaterThanOrEqual(4.5);
+    expect(landSeconds).toBeLessThanOrEqual(5.6);
     expect(actor.airdropping).toBe(false);
     expect(actor.jumpsRemaining).toBe(2);
     expect(actor.protectionRemaining).toBeCloseTo(PROTECTION_TIME, 2);
 
-    // 2. 空降从一开始即可移动 + 最多按 2 次跳延迟落地（第 3 次无效）
+    // 2. 空降从一开始即可移动 + 最多按 2 次正常空中跳延迟落地（第 3 次无效）
     const delayed = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map: flatMap, countdown: 0 });
     delayed.step(FIXED_STEP, new Map());
     const jumper = delayed.state.actors[0]!;
     const startX = jumper.position.x;
     let delayedLandFrame = -1;
-    for (let frame = 1; frame <= 900; frame++) {
-      const wantJump = frame === 120 || frame === 260 || frame === 360;
+    for (let frame = 1; frame <= 650; frame++) {
+      const wantJump = frame === 60 || frame === 140 || frame === 220;
       delayed.step(FIXED_STEP, new Map([['p1', { ...idleInput(), moveX: frame <= 30 ? 1 : 0, jumpPressed: wantJump }]]));
-      if (frame === 120) expect(jumper.jumpsRemaining).toBe(1);
-      if (frame === 260) expect(jumper.jumpsRemaining).toBe(0);
-      if (frame === 360) expect(jumper.jumpsRemaining).toBe(0);
+      if (frame === 60) expect(jumper.jumpsRemaining).toBe(1);
+      if (frame === 140) expect(jumper.jumpsRemaining).toBe(0);
+      if (frame === 220) expect(jumper.jumpsRemaining).toBe(0);
       if (jumper.groundedOn === 'floor') {
         delayedLandFrame = frame;
         break;
       }
     }
     expect(jumper.position.x).toBeGreaterThan(startX + 60);
-    expect(delayedLandFrame * FIXED_STEP).toBeGreaterThan(landSeconds + 2.5);
+    expect(delayedLandFrame * FIXED_STEP).toBeGreaterThan(landSeconds + 1.2);
   });
 
   it('drops ambush bombs much faster than the accelerating airborne player', () => {
@@ -112,7 +111,7 @@ describe('high-altitude accelerating airdrop spawn, landing protection, delay ju
     expect(bomb.velocity.y).toBeGreaterThan(600 + BOMB.airDropVelocityY);
 
     for (let i = 0; i < 12; i++) sim.step(FIXED_STEP, new Map());
-    expect(bomb.position.y - bomber!.position.y).toBeGreaterThan(150);
+    expect(bomb.position.y - bomber!.position.y).toBeGreaterThan(120);
 
     let hitVictim = false;
     for (let i = 0; i < 60; i++) {

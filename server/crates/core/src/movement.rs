@@ -60,8 +60,6 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
         let ground_jump = actor.grounded_on.is_some() || actor.coyote_remaining > 0.0;
         actor.vertical_velocity = -(if ground_jump {
             MOVEMENT.jump * scale
-        } else if actor.airdropping {
-            AIRDROP.jump_velocity * scale
         } else {
             MOVEMENT.air_jump * scale
         });
@@ -91,19 +89,18 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     let decay = pow(0.5, dt / MOVEMENT.impulse_half_life);
     actor.impulse.x *= decay;
     actor.impulse.y *= decay;
-    // High-altitude freefall accelerates continuously without a parachute speed cap.
-    if actor.airdropping {
-        actor.vertical_velocity += AIRDROP.gravity * dt;
+    // Ascent uses `gravity * scale^2` so apex height `v0^2 / (2g)` stays invariant even as
+    // jump take-off slows down; descent uses `gravity / scale` so heavier guns fall faster
+    // instead of feeling floaty. High-altitude freefall uses the exact same normal gravity,
+    // capped only at realistic terminal speed so actors never tunnel through thin platforms.
+    let gravity = if actor.vertical_velocity < 0.0 {
+        MOVEMENT.gravity * scale * scale
     } else {
-        // Ascent uses `gravity * scale^2` so apex height `v0^2 / (2g)` stays invariant even as
-        // jump take-off slows down; descent uses `gravity / scale` so heavier guns fall faster
-        // instead of feeling floaty.
-        let gravity = if actor.vertical_velocity < 0.0 {
-            MOVEMENT.gravity * scale * scale
-        } else {
-            MOVEMENT.gravity / scale
-        };
-        actor.vertical_velocity += gravity * dt;
+        MOVEMENT.gravity / scale
+    };
+    actor.vertical_velocity += gravity * dt;
+    if actor.airdropping && actor.vertical_velocity > AIRDROP.terminal_speed {
+        actor.vertical_velocity = AIRDROP.terminal_speed;
     }
 
     let old = actor.position;

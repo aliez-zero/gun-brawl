@@ -26,11 +26,7 @@ export function moveActor(actor: ActorState, input: ActorInput, map: MapDefiniti
     actor.position.y += 2;
   } else if (actor.jumpBuffer > 0 && (actor.groundedOn || actor.coyoteRemaining > 0 || actor.jumpsRemaining > 0)) {
     const groundJump = Boolean(actor.groundedOn) || actor.coyoteRemaining > 0;
-    actor.verticalVelocity = -(groundJump
-      ? MOVEMENT.jump * scale
-      : actor.airdropping
-        ? AIRDROP.jumpVelocity * scale
-        : MOVEMENT.airJump * scale);
+    actor.verticalVelocity = -(groundJump ? MOVEMENT.jump * scale : MOVEMENT.airJump * scale);
     actor.impulse.y = 0;
     actor.jumpsRemaining = groundJump ? 1 : actor.jumpsRemaining - 1;
     actor.groundedOn = null;
@@ -46,15 +42,15 @@ export function moveActor(actor: ActorState, input: ActorInput, map: MapDefiniti
   const decay = Math.pow(0.5, dt / MOVEMENT.impulseHalfLife);
   actor.impulse.x *= decay;
   actor.impulse.y *= decay;
-  if (actor.airdropping) {
-    actor.verticalVelocity += AIRDROP.gravity * dt;
-  } else {
-    // Ascent scales gravity by scale^2 to keep apex height invariant; descent scales by 1/scale
-    // so heavier weapons feel heavier on the way down instead of floaty.
-    const gravity = actor.verticalVelocity < 0
-      ? MOVEMENT.gravity * scale * scale
-      : MOVEMENT.gravity / scale;
-    actor.verticalVelocity += gravity * dt;
+  // Ascent scales gravity by scale^2 to keep apex height invariant; descent scales by 1/scale
+  // so heavier weapons feel heavier on the way down instead of floaty. High-altitude freefall
+  // uses the exact same normal gravity with a terminal fall speed cap to avoid platform tunneling.
+  const gravity = actor.verticalVelocity < 0
+    ? MOVEMENT.gravity * scale * scale
+    : MOVEMENT.gravity / scale;
+  actor.verticalVelocity += gravity * dt;
+  if (actor.airdropping && actor.verticalVelocity > AIRDROP.terminalSpeed) {
+    actor.verticalVelocity = AIRDROP.terminalSpeed;
   }
   const old = { ...actor.position };
   actor.position.x += (actor.moveVelocity + actor.impulse.x) * dt;
