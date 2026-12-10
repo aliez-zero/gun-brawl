@@ -59,8 +59,8 @@ describe('high-altitude accelerating airdrop spawn, landing protection, delay ju
     expect(vyAtQuarterSec).toBeGreaterThan(400);
     expect(vyBeforeLand).toBeGreaterThanOrEqual(AIRDROP.terminalSpeed - 1);
     const landSeconds = landFrame * FIXED_STEP;
-    expect(landSeconds).toBeGreaterThanOrEqual(4.5);
-    expect(landSeconds).toBeLessThanOrEqual(5.6);
+    expect(landSeconds).toBeGreaterThanOrEqual(2.1);
+    expect(landSeconds).toBeLessThanOrEqual(2.8);
     expect(actor.airdropping).toBe(false);
     expect(actor.jumpsRemaining).toBe(2);
     expect(actor.protectionRemaining).toBeCloseTo(PROTECTION_TIME, 2);
@@ -71,12 +71,12 @@ describe('high-altitude accelerating airdrop spawn, landing protection, delay ju
     const jumper = delayed.state.actors[0]!;
     const startX = jumper.position.x;
     let delayedLandFrame = -1;
-    for (let frame = 1; frame <= 650; frame++) {
-      const wantJump = frame === 60 || frame === 140 || frame === 220;
+    for (let frame = 1; frame <= 450; frame++) {
+      const wantJump = frame === 30 || frame === 90 || frame === 150;
       delayed.step(FIXED_STEP, new Map([['p1', { ...idleInput(), moveX: frame <= 30 ? 1 : 0, jumpPressed: wantJump }]]));
-      if (frame === 60) expect(jumper.jumpsRemaining).toBe(1);
-      if (frame === 140) expect(jumper.jumpsRemaining).toBe(0);
-      if (frame === 220) expect(jumper.jumpsRemaining).toBe(0);
+      if (frame === 30) expect(jumper.jumpsRemaining).toBe(1);
+      if (frame === 90) expect(jumper.jumpsRemaining).toBe(0);
+      if (frame === 150) expect(jumper.jumpsRemaining).toBe(0);
       if (jumper.groundedOn === 'floor') {
         delayedLandFrame = frame;
         break;

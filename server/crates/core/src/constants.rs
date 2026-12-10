@@ -46,7 +46,7 @@ pub struct AirdropParams {
 }
 
 pub const AIRDROP: AirdropParams = AirdropParams {
-    spawn_y: -3800.0,
+    spawn_y: -1350.0,
     terminal_speed: 900.0,
     edge_margin: 36.0,
 };

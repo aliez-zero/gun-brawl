@@ -18,8 +18,8 @@ export const RESPAWN_DELAY = 1;
 export const PROTECTION_TIME = 1.5;
 export const HIT_CREDIT_WINDOW = 5;
 export const AIRDROP = {
-  /** 极高空入场起始高度，采用游戏本体正常重力自由落体约 5 秒落地。 */
-  spawnY: -3800,
+  /** 高空入场起始高度，采用游戏本体正常重力自由落体约 2.3–2.5 秒干脆落地。 */
+  spawnY: -1350,
   /** 高空自由落体的空气终端速度（px/s），既保持高速砸落冲击感又避免单帧穿台。 */
   terminalSpeed: 900,
   /** 采样平台安全落点时相对平台左右端点的安全边距（px）。 */
