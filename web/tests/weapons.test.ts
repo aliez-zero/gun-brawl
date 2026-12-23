@@ -66,10 +66,8 @@ describe('T01 weapon registry and ammo', () => {
   });
 
   it('keeps the pistol reference and clear role tiers across standard and ultimate guns', () => {
-    expect(SMG.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.32);
-    expect(SMG.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.42);
-    expect(RIFLE.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.65);
-    expect(RIFLE.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.85);
+    expect(SMG.knockback).toBe(getWeapon('ump45').knockback);
+    expect(RIFLE.knockback).toBe(getWeapon('scar-l').knockback);
     expect(SHOTGUN.knockback * SHOTGUN.pellets).toBeGreaterThan(BASIC_PISTOL.knockback);
     expect(SNIPER.knockback).toBeGreaterThan(BASIC_PISTOL.knockback);
     expect(ROCKET.explosion!.centerImpulse).toBeGreaterThan(BASIC_PISTOL.knockback);

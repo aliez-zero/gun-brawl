@@ -719,6 +719,50 @@ fn admin_ai_room_overrides_and_combat_tuning_apply_to_duel_ai_only() {
 }
 
 #[test]
+fn automatics_push_back_a_runner_on_the_training_deck() {
+    use gunbrawl_core::{types::ActorInput, FIXED_STEP, TICK_RATE};
+
+    let mut shooter = ActorInput::IDLE;
+    shooter.shoot_held = true;
+    let mut runner = ActorInput::IDLE;
+    runner.move_x = -1;
+    let inputs = [Some(shooter), Some(runner), None, None];
+
+    for (weapon, minimum_push) in [
+        ("uzi", 36.0),
+        ("ump45", 36.0),
+        ("vector", 36.0),
+        ("m416", 60.0),
+        ("scar-l", 60.0),
+        ("akm", 60.0),
+    ] {
+        let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
+        advance(&mut room, 182);
+        let weapon_id = room.content.weapon_id(weapon).unwrap();
+        let simulation = room.simulation.as_mut().unwrap();
+        assert!(simulation.select_training_weapon(weapon_id));
+        assert!(simulation.place_training_dummy(0));
+        let initial_x = simulation.state.actors[1].position.x;
+        for frame in 1..=2 * TICK_RATE {
+            simulation.step(FIXED_STEP, &inputs);
+            let target = &simulation.state.actors[1];
+            if frame == TICK_RATE / 2 {
+                let push = target.position.x - initial_x;
+                assert!(push >= minimum_push, "{weapon}: {push:.1}px after 0.5s");
+            }
+            if target.status == ActorStatus::Respawning {
+                break;
+            }
+        }
+        assert_eq!(
+            simulation.state.actors[1].status,
+            ActorStatus::Respawning,
+            "{weapon} should ring out the runner within 2s"
+        );
+    }
+}
+
+#[test]
 fn rocket_explosion_deals_only_mild_self_knockback_to_shooter() {
     let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
     control(&mut room, PrivateAction::SetDummy { moving: false });

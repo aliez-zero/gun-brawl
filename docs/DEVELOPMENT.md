@@ -1,8 +1,12 @@
 # 开发现状与交接
 
-更新于 2026-11-24。项目包括 Rust 游戏服务和 TypeScript 浏览器客户端。
+更新于 2026-12-13。项目包括 Rust 游戏服务和 TypeScript 浏览器客户端。
 
 ## 1. 接手结论
+
+**T01-B 冲锋枪与步枪（2026-12-13）**。`web/src/content/weapons.ts` 提高六个型号和两个类别的击退，重新导出 `server/crates/content/data/weapons.json`、构建 `web/public/predict.wasm`。在训练台近距预设，对手从静止开始持续回跑，六款均在两秒内将其击出；[前后对比](./WEAPONS.md)。不改公共接口、存档、复活、其他武器或全局物理。发布需同步更新前端和 Rust 服务，本次未部署，真人平衡仍待试玩。
+
+回归见 `server/crates/server/src/room/private_tests.rs` 及 `web/tests/` 下的 `knockback.test.ts`、`weapon-rebalance.test.ts`、`weapons.test.ts`。`pnpm test` 347 项通过，两个按需导出测试单独通过，黄金回放无变化。`pnpm build:wasm`、`pnpm build`、Rust 格式 / Clippy / 工作区测试和 `pnpm test:browser` 通过。Chrome 训练场中距静止靶逐款核对冲击和命中，截图 `web/artifacts/automatic-balance-{smg,rifle}.png`。原 `pnpm test:online` 在 Chrome 和 Edge 的 `online-smoke.mjs:59` 等待预测模块就绪超过 10 秒；临时以 200 ms 轮询、45 秒上限复核，双端建房、加入、延迟和重连通过，未修改原脚本。
 
 **T10-R4 角色美术（2026-11-24）**。重绘牛仔、浪客、特工、游侠和守卫的服装、面部及头饰。角色在实战大小下以关键轮廓和大色块区分，放大后可看清布褶、皮革切面、盔甲亮边和面罩反光。对应画师位于 `web/src/presentation/characters`，编辑器和对局共用部件画稿及现有骨架。实战图集为 1200 × 1152，离线 22 帧工具图集扩为 1920 × 900，以容纳新版头饰的最高姿态。
 

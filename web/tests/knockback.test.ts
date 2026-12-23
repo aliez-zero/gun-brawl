@@ -35,13 +35,8 @@ function pushedDistance(id: WeaponId, distance = 150): number {
   return Math.abs(target!.position.x - start);
 }
 
-/**
- * Can sustained fire shove a target that runs back at full speed a full half
- * screen (640 px) within 4 s? The window covers one magazine plus a reload, so a
- * 1200 RPM SMG is not failed purely for emptying its mag. Only automatics can do
- * it; a single heavy hit decays faster than a victim can run, so burst weapons
- * need an edge or an airborne target.
- */
+const automatics = ['ump45', 'vector', 'uzi', 'm416', 'akm', 'scar-l'] as const;
+
 function framesToPush(id: WeaponId): number {
   const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
   groundActors(simulation.state);
@@ -72,9 +67,12 @@ function framesToPush(id: WeaponId): number {
 }
 
 describe('sustained ring-out against a resisting target', () => {
-  it('lets automatics walk a full-speed runner off the stage', () => {
-    for (const id of ['ump45', 'vector', 'uzi', 'm416', 'akm', 'scar-l'] as const) {
-      expect(framesToPush(id), `${id} should shove a runner`).toBeLessThan(240);
+  it('pushes a runner half a screen within two seconds but not faster than Gatling', () => {
+    const gatlingFrames = framesToPush('gatling');
+    for (const id of automatics) {
+      const frames = framesToPush(id);
+      expect(frames * FIXED_STEP, `${id} time to push 640px`).toBeLessThanOrEqual(2);
+      expect(frames, `${id} vs gatling`).toBeGreaterThan(gatlingFrames);
     }
   });
 
@@ -145,13 +143,8 @@ describe('weapon knockback tiers', () => {
   it('trades single-hit push for sustained pressure', () => {
     const pressure = (id: WeaponId): number => weaponSustainedImpulse(getWeapon(id));
     const pistol = weaponSustainedImpulse(BASIC_PISTOL);
-    // Automatics win by cadence, not by a heavier bullet.
-    // Automatics win by cadence. SMGs sit below the pistol's per-shot push;
-    // rifles stay slightly above it but far below one sniper round.
-    for (const id of ['ump45', 'vector', 'uzi', 'm416', 'akm', 'scar-l'] as const) {
-      expect(pressure(id), `${id} pressure`).toBeGreaterThan(pistol);
-    }
-    for (const id of ['ump45', 'vector', 'uzi'] as const) {
+    for (const id of automatics) {
+      expect(pressure(id), `${id} pressure`).toBeGreaterThan(2 * pistol);
       expect(getWeapon(id).knockback, `${id} per-shot`).toBeLessThan(BASIC_PISTOL.knockback);
     }
     expect(getWeapon('awm').knockback).toBeGreaterThan(getWeapon('akm').knockback * 10);
@@ -160,10 +153,9 @@ describe('weapon knockback tiers', () => {
 
   it('keeps ultimate weapons clearly above standard weapons in their roles', () => {
     const pressure = (id: WeaponId): number => weaponSustainedImpulse(getWeapon(id));
-    for (const id of ['ump45', 'vector', 'uzi', 'm416', 'akm', 'scar-l'] as const) {
+    for (const id of automatics) {
       expect(pressure('gatling'), `gatling pressure vs ${id}`).toBeGreaterThan(pressure(id));
     }
-    expect(framesToPush('gatling'), 'gatling shoves a runner quickly').toBeLessThan(framesToPush('m416'));
     expect(pushedDistance('cannon')).toBeGreaterThan(pushedDistance('awm') * 2);
     expect(pushedDistance('cannon')).toBeGreaterThan(3000);
     expect(pushedDistance('hellfire')).toBeGreaterThan(pushedDistance('at4'));

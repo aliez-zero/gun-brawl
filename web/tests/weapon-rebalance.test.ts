@@ -50,27 +50,25 @@ describe('full-roster weapon rebalance & new mechanics', () => {
     const heavySnipers = [M24, AWM];
     const rockets = [M72, RPG7, AT4];
 
-    // SMGs: ~2/3 screen range, fastest standard cadence, strong suppression (~1/3+ pistol per shot with elevated cap), 25-40 mag.
     for (const smg of smgs) {
       expect(smg.range).toBeGreaterThanOrEqual(screen * 0.64);
       expect(smg.range).toBeLessThanOrEqual(screen * 0.70);
       expect(smg.maxAmmo).toBeGreaterThanOrEqual(25);
       expect(smg.maxAmmo).toBeLessThanOrEqual(40);
-      expect(smg.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.32);
-      expect(smg.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.42);
+      expect(smg.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.4);
+      expect(smg.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.5);
       expect(smg.impulseCap).toBeGreaterThanOrEqual(1100);
       expect(weaponMobility(smg)).toBeLessThan(weaponMobility(DEAGLE));
       for (const rifle of rifles) expect(smg.interval).toBeLessThan(rifle.interval);
     }
 
-    // Rifles: ~3/4 screen range, ~1/2 SMG speed, ~0.68-0.84 pistol power with elevated cap, 30-35 mag, heavier than SMGs.
     for (const rifle of rifles) {
       expect(rifle.range).toBeGreaterThanOrEqual(screen * 0.72);
       expect(rifle.range).toBeLessThanOrEqual(screen * 0.78);
       expect(rifle.maxAmmo).toBeGreaterThanOrEqual(30);
       expect(rifle.maxAmmo).toBeLessThanOrEqual(35);
-      expect(rifle.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.65);
-      expect(rifle.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.85);
+      expect(rifle.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.8);
+      expect(rifle.knockback).toBeLessThan(BASIC_PISTOL.knockback);
       expect(rifle.impulseCap).toBeGreaterThanOrEqual(1200);
       expect(weaponMobility(rifle)).toBeLessThan(weaponMobility(UMP45));
     }
