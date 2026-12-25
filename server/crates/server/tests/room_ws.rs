@@ -98,6 +98,8 @@ async fn two_clients_join_start_and_ack_inputs() {
             stocks: 3,
             duration: 60,
             drop_mode: 0,
+            sidearm: "pistol".into(),
+            hexes: Vec::new(),
         },
     )
     .await;
@@ -114,6 +116,8 @@ async fn two_clients_join_start_and_ack_inputs() {
         &C2S::JoinRoom {
             code: code.clone(),
             name: "Guest".into(),
+            sidearm: "pistol".into(),
+            hexes: Vec::new(),
         },
     )
     .await;
@@ -208,6 +212,8 @@ async fn token_resumes_the_room_after_reconnect() {
             stocks: 3,
             duration: 60,
             drop_mode: 0,
+            sidearm: "pistol".into(),
+            hexes: Vec::new(),
         },
     )
     .await;
@@ -263,6 +269,8 @@ async fn bot_slot_moves_after_countdown() {
             stocks: 3,
             duration: 60,
             drop_mode: 0,
+            sidearm: "pistol".into(),
+            hexes: Vec::new(),
         },
     )
     .await;
@@ -323,12 +331,14 @@ fn private_setup(mode: &str, second: u8) -> gunbrawl_proto::PrivateMatch {
                 kind: 1,
                 difficulty: 1,
                 sidearm: "pistol".into(),
+                hexes: Vec::new(),
             },
             PrivateActor {
                 name: "P2".into(),
                 kind: second,
                 difficulty: 1,
                 sidearm: "pistol".into(),
+                hexes: Vec::new(),
             },
         ],
         training_completed: 0,
@@ -363,6 +373,8 @@ async fn private_duel_runs_without_a_room_code_and_accepts_both_keyboards() {
         &C2S::JoinRoom {
             code: room.code,
             name: "guest".into(),
+            sidearm: "pistol".into(),
+            hexes: Vec::new(),
         },
     )
     .await;

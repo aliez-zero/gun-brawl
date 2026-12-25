@@ -5,6 +5,7 @@ import type { DeepSeekInfo, DeepSeekSession } from '../adapters/ai/DeepSeekClien
 import type { CustomMatchSettings, MatchSelections } from '../content/matches';
 import { CAMPAIGN_LEVELS, createCampaignConfig, getCampaignLevel } from '../content/campaign';
 import { normalizeAppearance } from '../content/appearances';
+import { getHex, normalizeHexLoadout } from '../content/hexes';
 import { getArena, isMapId } from '../content/maps';
 import { getWeapon, isPistolId } from '../content/weapons';
 import type { BattleEvent, GameMode, MatchConfig, MatchResult, MatchState, WeaponId } from '../game/core/types';
@@ -25,9 +26,9 @@ import { browserStorage, SaveStore } from '../storage/SaveStore';
 import { GameUI } from '../ui/GameUI';
 import { gameServerUrl, PrivateMatchSession, type PrivateMatchOptions } from './PrivateMatchSession';
 
-type Dialog = 'settings' | 'help' | 'appearance' | 'sidearms' | 'maps' | 'custom' | 'encyclopedia' | 'campaign' | 'deepseek' | 'online';
+type Dialog = 'settings' | 'help' | 'appearance' | 'sidearms' | 'hexes' | 'maps' | 'custom' | 'encyclopedia' | 'campaign' | 'deepseek' | 'online';
 type Screen = 'menu' | 'connecting' | 'match' | 'pause' | 'result' | Dialog;
-const isDialog = (screen: Screen): screen is Dialog => ['settings', 'help', 'appearance', 'sidearms', 'maps', 'custom', 'encyclopedia', 'campaign', 'deepseek', 'online'].includes(screen);
+const isDialog = (screen: Screen): screen is Dialog => ['settings', 'help', 'appearance', 'sidearms', 'hexes', 'maps', 'custom', 'encyclopedia', 'campaign', 'deepseek', 'online'].includes(screen);
 
 const newSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0]!;
 
@@ -59,6 +60,7 @@ export class GameApplication {
   private reconnectAttempts = 0;
   private reconnectTimer: number | null = null;
   private reconnecting = false;
+  private resumeAfterHex = false;
 
   constructor(root: HTMLElement) {
     this.ui = new GameUI(root, {
@@ -73,6 +75,7 @@ export class GameApplication {
       help: () => this.openDialog('help'),
       appearance: () => this.openDialog('appearance'),
       sidearms: () => this.openDialog('sidearms'),
+      hexes: () => this.openDialog('hexes'),
       maps: () => this.openDialog('maps'),
       close: () => this.closeDialog(),
       setAppearance: (slot, look) => {
@@ -83,6 +86,14 @@ export class GameApplication {
         if (!isPistolId(id)) return;
         this.store.data.sidearms[slot] = id;
         this.persist();
+      },
+      setHexes: (slot, hexes) => {
+        const normalized = normalizeHexLoadout(hexes);
+        this.store.data.hexes[slot] = normalized;
+        this.persist();
+        if (slot === 1 && this.activeMode === 'training' && this.arena.matchState?.training) {
+          this.arena.setTrainingHexes(normalized);
+        }
       },
       setMap: (id) => {
         if (!isMapId(id)) return;
@@ -181,6 +192,7 @@ export class GameApplication {
       mapId: this.store.data.selectedMapId,
       appearances: this.store.data.appearances,
       sidearms: this.store.data.sidearms,
+      hexes: this.store.data.hexes,
       trainingCompleted: this.store.data.trainingCompleted,
       matchId,
     };
@@ -435,7 +447,7 @@ export class GameApplication {
     try {
       const client = await this.ensureOnline();
       if (this.screen !== 'online' || this.online !== client) return;
-      client.createRoom(name || client.name, map, stocks, duration, 0);
+      client.createRoom(name || client.name, map, stocks, duration, 0, this.store.data.sidearms[1], this.store.data.hexes[1]);
       this.onlineStatus = '正在创建房间…';
     } catch (error) {
       this.onlineStatus = error instanceof Error ? error.message : '连接失败';
@@ -447,7 +459,10 @@ export class GameApplication {
     try {
       const client = await this.ensureOnline();
       if (this.screen !== 'online' || this.online !== client) return;
-      if (!code) { this.onlineStatus = '请输入房间码'; } else { client.joinRoom(code, name || client.name); this.onlineStatus = '正在加入房间…'; }
+      if (!code) { this.onlineStatus = '请输入房间码'; } else {
+        client.joinRoom(code, name || client.name, this.store.data.sidearms[1], this.store.data.hexes[1]);
+        this.onlineStatus = '正在加入房间…';
+      }
     } catch (error) {
       this.onlineStatus = error instanceof Error ? error.message : '连接失败';
     }
@@ -579,6 +594,25 @@ export class GameApplication {
         const actor = state?.actors.find((candidate) => candidate.config.id === event.actorId);
         this.ui.notify(`${actor?.config.name ?? '玩家'} 拾取 ${getWeapon(event.weaponId).name}`);
       }
+      if (event.type === 'hex') {
+        const actor = state?.actors.find((candidate) => candidate.config.id === event.actorId);
+        const who = actor?.config.name ?? '玩家';
+        if (event.hexId === 'arsenal-drop' && event.weaponId) {
+          const grant = event.count ?? 1;
+          const isUlt = grant % 3 === 0;
+          this.ui.notify(isUlt
+            ? `⬡ ${who} · 天降军火【终极保底】获得 ${getWeapon(event.weaponId).name}！`
+            : `⬡ ${who} · 天降军火 (${grant % 3}/3) 获得 ${getWeapon(event.weaponId).name}`);
+        } else if (event.hexId === 'bounty-rampage') {
+          this.ui.notify(`⬡ ${who} 触发 越战越勇 · 满弹狂热 6s！`);
+        } else if (event.hexId === 'martyrdom-nova') {
+          this.ui.notify(event.count === 2 ? `⬡ ${who} 引爆 绝境核爆！` : `⬡ ${who} 触发 换弹震荡！`);
+        } else if (event.hexId === 'sleight-of-hand') {
+          // Quiet stabilization: keep toast noise low on fast reloads.
+        } else {
+          this.ui.notify(`⬡ ${who} 触发 ${getHex(event.hexId).name}`);
+        }
+      }
       if (event.type === 'ringout' && state && state.config.mode !== 'training') {
         const victim = state.actors.find((candidate) => candidate.config.id === event.actorId);
         const killer = event.creditedTo ? state.actors.find((candidate) => candidate.config.id === event.creditedTo) : undefined;
@@ -629,7 +663,9 @@ export class GameApplication {
     this.cancelDeepSeekSetup();
     if (isDialog(this.screen)) { this.screen = kind; }
     else {
+      const fromLiveTraining = this.screen === 'match' && this.activeMode === 'training' && kind === 'hexes';
       if (this.screen === 'match') this.pause();
+      this.resumeAfterHex = fromLiveTraining;
       this.returnScreen = this.screen === 'pause' ? 'pause' : this.screen === 'result' ? 'result' : 'menu';
       this.screen = kind;
     }
@@ -638,6 +674,10 @@ export class GameApplication {
     else if (kind === 'help') this.ui.showHelp();
     else if (kind === 'appearance') this.ui.showAppearance(this.returnScreen !== 'menu');
     else if (kind === 'sidearms') this.ui.showSidearms(this.returnScreen !== 'menu');
+    else if (kind === 'hexes') {
+      const inTraining = this.activeMode === 'training' && Boolean(this.arena.matchState?.training) && this.returnScreen === 'pause';
+      this.ui.showHexes(this.returnScreen !== 'menu' && !inTraining, inTraining);
+    }
     else if (kind === 'custom') this.ui.showCustomSetup(this.store.data.customMatch);
     else if (kind === 'encyclopedia') this.ui.showEncyclopedia();
     else if (kind === 'campaign') this.ui.showCampaign(this.store.data.campaign);
@@ -648,7 +688,10 @@ export class GameApplication {
   private closeDialog(): void {
     if (!isDialog(this.screen)) return;
     this.cancelDeepSeekSetup();
+    const shouldResumeTraining = this.resumeAfterHex && this.screen === 'hexes' && this.returnScreen === 'pause';
+    this.resumeAfterHex = false;
     this.screen = this.returnScreen;
+    if (shouldResumeTraining) { this.resume(); return; }
     if (this.screen === 'pause') this.ui.showPause();
     else if (this.screen === 'result' && this.arena.matchState?.result) this.ui.showResult(this.arena.matchState.result, Boolean(this.onlineSource));
     else this.menu();

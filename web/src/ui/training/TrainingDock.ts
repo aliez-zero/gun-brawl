@@ -151,6 +151,7 @@ export function renderTrainingOverlay(
           </span>
           <button type="button" data-action="training-drop" title="立即在场上投放一把武器空投箱">空投</button>
           <button type="button" data-action="training-refill" title="立即补满弹匣、备弹与炸弹">满弹</button>
+          <button type="button" class="dock-tool-hex" data-action="hexes" title="实时选配/切换海克斯强化并在靶场立即生效">⬡ 海克斯</button>
           <button type="button" class="dock-tool-armory" data-action="toggle-armory" title="打开 21 枪可视化军械库对比切换（快捷键 Tab）">军械库 <kbd>Tab</kbd></button>
           <button type="button" data-action="reset-training" title="重置场地并重新倒计时">重置</button>
           <button type="button" class="dock-collapse-btn" data-action="toggle-training-dock" aria-expanded="${!dockCollapsed}">${dockCollapsed ? '展开 ▴' : '收起 ▾'}</button>

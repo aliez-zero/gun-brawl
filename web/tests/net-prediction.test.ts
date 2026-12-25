@@ -21,10 +21,10 @@ const room: RoomView = {
   dropMode: 0,
   weapons: ['pistol'],
   slots: [
-    { kind: SLOT_HUMAN, player: 1, name: 'Me', ready: true, difficulty: 1 },
-    { kind: SLOT_BOT, player: 0, name: 'AI', ready: true, difficulty: 1 },
-    { kind: SLOT_EMPTY, player: 0, name: '', ready: false, difficulty: 1 },
-    { kind: SLOT_EMPTY, player: 0, name: '', ready: false, difficulty: 1 },
+    { kind: SLOT_HUMAN, player: 1, name: 'Me', ready: true, difficulty: 1, sidearm: 'pistol', hexes: [] },
+    { kind: SLOT_BOT, player: 0, name: 'AI', ready: true, difficulty: 1, sidearm: 'pistol', hexes: [] },
+    { kind: SLOT_EMPTY, player: 0, name: '', ready: false, difficulty: 1, sidearm: 'pistol', hexes: [] },
+    { kind: SLOT_EMPTY, player: 0, name: '', ready: false, difficulty: 1, sidearm: 'pistol', hexes: [] },
   ],
 };
 
@@ -34,6 +34,7 @@ function actorSnap(x = 640, y = 300, vx = 0) {
     facing: 1, flags: 1, status: 0, stocks: 3, weapon: 0, ammo: 255, reserve: 0,
     fireCd: 0, reloadMs: 0, bombCooldownMs: 0, protection: 0, respawn: 0,
     groundedPlatform: 0, dropPlatform: 255, dropTimer: 0, coyoteTimer: 0, jumpTimer: 0, bombs: 2, knockouts: 0, falls: 0, selfFalls: 0,
+    arsenalState: 0, frenzyTenths: 0,
   };
 }
 
@@ -87,6 +88,7 @@ function fakePredictor(): Predictor & {
     reconcile: (_handle: number, value: Parameters<Predictor['reconcile']>[1]) => {
       pose = { ...value, dropRemaining: 0, airdropping: value.airdropping !== 0 };
     },
+    setHexState: () => {},
     destroy: () => {},
   };
   return fake as unknown as Predictor & {

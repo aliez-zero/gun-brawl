@@ -24,6 +24,8 @@ pub struct PrivateActor {
     pub difficulty: u8,
     /// Initial carried pistol id (e.g. `"pistol"`, `"p1911"`, `"deagle"`); empty defaults to `"pistol"`.
     pub sidearm: String,
+    /// Carried Hex Augment ids (up to 3, max 1 prismatic).
+    pub hexes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,5 +55,9 @@ pub enum PrivateAction {
     TrainingRange {
         command: u8,
         value: u8,
+    },
+    /// Hot-swap carried Hex Augments for the human player in training mode.
+    SetTrainingHexes {
+        hexes: Vec<String>,
     },
 }

@@ -1,6 +1,7 @@
-import type { ActorConfig, CharacterAppearance, Difficulty, DropMode, HumanSlot, MatchConfig, MatchResult, PistolId } from '../game/core/types';
+import type { ActorConfig, CharacterAppearance, Difficulty, DropMode, HexId, HumanSlot, MatchConfig, MatchResult, PistolId } from '../game/core/types';
 import { getArena, isMapId } from './maps';
 import { presetAppearance } from './appearances';
+import { normalizeHexLoadout } from './hexes';
 import { BASIC_PISTOL, normalizePistolId } from './weapons';
 
 export interface CampaignLevel {
@@ -69,7 +70,7 @@ export function campaignScore(result: Pick<MatchResult, 'winner' | 'duration' | 
 export function createCampaignConfig(
   level: CampaignLevel,
   seed: number,
-  selections: { appearances?: Record<HumanSlot, CharacterAppearance>; sidearms?: Record<HumanSlot, PistolId>; matchId?: string } = {},
+  selections: { appearances?: Record<HumanSlot, CharacterAppearance>; sidearms?: Record<HumanSlot, PistolId>; hexes?: Record<HumanSlot, HexId[]>; matchId?: string } = {},
 ): MatchConfig {
   const map = isMapId(level.mapId) ? getArena(level.mapId) : getArena('sky-citadel');
   const botLook = map.theme === 'starship' ? 'astronaut' : map.theme === 'city' ? 'operative' : 'knight';
@@ -77,6 +78,7 @@ export function createCampaignConfig(
     id: 'p1', name: '玩家 1', control: 'human', inputSlot: 1, color: 0xc4f56b,
     appearance: { ...(selections.appearances?.[1] ?? presetAppearance('cowboy')) },
     sidearm: normalizePistolId(selections.sidearms?.[1]),
+    hexes: normalizeHexLoadout(selections.hexes?.[1]),
   };
   const second: ActorConfig = {
     id: 'bot', name: `战役对手 · ${level.order}`, control: 'bot', difficulty: level.difficulty,

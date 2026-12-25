@@ -7,6 +7,9 @@ use crate::actor::{airdrop_spawn_seed, create_actor, pick_airdrop_spawn};
 use crate::combat::{equip_weapon, update_combat};
 use crate::drops::{DropPoolEntry, DropRuntime};
 use crate::grenade::update_grenades;
+use crate::hex::{
+    initial_bombs, max_jumps, normalize_hex_ids, update_hex_timers, HexId, HexRuntime,
+};
 use crate::life::{resolve_ringouts, update_life_timers};
 use crate::match_rule::resolve_match;
 use crate::movement::move_actor;
@@ -55,6 +58,7 @@ impl Simulation {
                 if airdrop_start {
                     created.protection_remaining = 0.0;
                 }
+                created.hex_state = HexRuntime::initial(&actor.hexes, config.seed, index);
                 created
             })
             .collect();
@@ -110,6 +114,7 @@ impl Simulation {
             self.state.remaining = (self.state.remaining - dt).max(0.0);
         }
         update_life_timers(&mut self.state, dt, &mut self.events);
+        update_hex_timers(&mut self.state, dt, &mut self.events);
 
         for index in 0..self.state.actors.len() {
             let input = inputs
@@ -241,7 +246,7 @@ impl Simulation {
             actor.facing = facing;
             actor.grounded_on = Some(main.id);
             actor.airdropping = false;
-            actor.jumps_remaining = 2;
+            actor.jumps_remaining = max_jumps(actor);
             actor.coyote_remaining = 0.0;
             actor.jump_buffer = 0.0;
             actor.drop_platform = None;
@@ -252,7 +257,7 @@ impl Simulation {
                 if let Some(def) = self.state.config.weapons.get(weapon_id as usize) {
                     equip_weapon(actor, weapon_id, def);
                 }
-                actor.bombs_remaining = crate::constants::BOMB.per_life;
+                actor.bombs_remaining = initial_bombs(actor);
             }
         }
         true
@@ -264,6 +269,26 @@ impl Simulation {
         }
         self.drops
             .spawn_immediate(&mut self.state, &mut self.events)
+    }
+
+    /// Hot-swaps the human player's Hex Augments in training mode for instant testing.
+    pub fn set_training_hexes(&mut self, hexes: &[HexId]) -> bool {
+        if self.training.is_none() {
+            return false;
+        }
+        let normalized = normalize_hex_ids(hexes);
+        let seed = self.state.config.seed;
+        let mut updated = false;
+        for (index, actor) in self.state.actors.iter_mut().enumerate() {
+            if matches!(actor.config.control, Control::Human(_)) {
+                actor.config.hexes = normalized.clone();
+                actor.hex_state = HexRuntime::initial(&normalized, seed, index);
+                actor.jumps_remaining = max_jumps(actor);
+                actor.bombs_remaining = initial_bombs(actor);
+                updated = true;
+            }
+        }
+        updated
     }
 
     pub fn pause(&mut self) {

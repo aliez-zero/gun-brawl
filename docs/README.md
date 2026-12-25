@@ -39,6 +39,7 @@
 | [DEPLOY_TENCENT.md](./DEPLOY_TENCENT.md) | 腾讯云专版：备案、安全组、大陆拉镜像、无域名临时访问、容量估算 | 目标云厂商或上线方式变化后 |
 | [DEVELOPMENT.md](./DEVELOPMENT.md) | 已完成 / 未完成、代码入口、参数、测试证据和已知限制 | 功能集成或验证结论变化后 |
 | [WEAPONS.md](./WEAPONS.md) | 已实现的 17 型号、弹匣 / 备弹、射速 / 弹速、后坐力与投放权重设计 | 型号、弹药或平衡方案调整 |
+| [HEX_AUGMENTS.md](./HEX_AUGMENTS.md) | 海克斯强化（12 项棱彩 / 黄金 / 白银技能）规则、协议 v5 与前后端接入说明 | 技能增删、数值平衡或协议变更 |
 | [CHARACTER_DESIGN.md](./CHARACTER_DESIGN.md) | 五角色造型、材质、动作、调研取舍、资源预算与 C01—C07 精修任务 | 角色设计、动画或视觉验收变化后 |
 | [CHARACTER_ANIMATION_PIPELINE.md](./CHARACTER_ANIMATION_PIPELINE.md) | 免费牛仔权重蒙皮 / 关键帧 / 状态混合、制作流程、研究依据与剩余边界 | 动画管线或样板验收变化后 |
 | [EXTERNAL_AI.md](./EXTERNAL_AI.md) | 外部模型控制游戏的研究归档、路线比较和 EAI-01—06 原始任务提案 | 外部 AI 方案或实验结论变化后 |

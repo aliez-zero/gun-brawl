@@ -1,9 +1,10 @@
+import { hexFromIndex } from '../content/hexes';
 import { FIXED_STEP, MOVEMENT } from '../game/core/constants';
 import type { ActorState, BattleEvent, MapDefinition, MatchPhase, MatchState, Vec2, WeaponDefinition } from '../game/core/types';
 import { TRAINING_TASKS } from '../content/tutorial';
 import {
   EVENT_BOMB, EVENT_BOMB_EMPTY, EVENT_DROP_EXPIRED, EVENT_DROP_INCOMING, EVENT_DROP_LANDED,
-  EVENT_EXPLOSION, EVENT_HIT, EVENT_OVERTIME, EVENT_PHASE, EVENT_PICKUP, EVENT_RELOAD,
+  EVENT_EXPLOSION, EVENT_HEX, EVENT_HIT, EVENT_OVERTIME, EVENT_PHASE, EVENT_PICKUP, EVENT_RELOAD,
   EVENT_RESPAWN, EVENT_RINGOUT, EVENT_SHOT, PHASE_PAUSED, PHASE_PLAYING, PHASE_RESULT,
   type ActorSnap, type EventSnap, type Snapshot,
 } from './protocol';
@@ -70,6 +71,10 @@ export function applyActorSnapshot(
   actor.bombsRemaining = wire.bombs;
   actor.bombCooldown = wire.bombCooldownMs / 1000;
   actor.stats = { knockouts: wire.knockouts, falls: wire.falls, selfFalls: wire.selfFalls };
+  actor.arsenalCount = (wire.arsenalState >> 4) & 0x0f;
+  actor.arsenalTimer = wire.arsenalState & 0x0f;
+  actor.frenzyRemaining = wire.frenzyTenths / 10;
+  actor.clutchActive = (wire.flags & 32) !== 0;
 }
 
 export function battleEvent(wire: EventSnap, state: MatchState, weapons: readonly WeaponDefinition[]): BattleEvent | undefined {
@@ -91,9 +96,28 @@ export function battleEvent(wire: EventSnap, state: MatchState, weapons: readonl
     case EVENT_HIT: return { type: 'hit', actorId, position: at };
     case EVENT_BOMB: return { type: 'bomb', actorId, position: at, bombId: wire.object };
     case EVENT_BOMB_EMPTY: return { type: 'bomb-empty', actorId, position: at };
-    case EVENT_EXPLOSION: return { type: 'explosion', source: wire.other === 0 ? 'bomb' : 'rocket', ownerId: actorId, position: at, radius: wire.radius };
+    case EVENT_EXPLOSION: return {
+      type: 'explosion',
+      source: wire.other === 0 ? 'bomb' : wire.other === 2 ? 'hex' : 'rocket',
+      ownerId: actorId,
+      position: at,
+      radius: wire.radius,
+    };
     case EVENT_RINGOUT: return { type: 'ringout', actorId, position: at, creditedTo: state.actors[wire.other]?.config.id ?? null };
     case EVENT_RESPAWN: return { type: 'respawn', actorId, position: at };
     case EVENT_PICKUP: return { type: 'pickup', actorId, dropId, weaponId, position: at };
+    case EVENT_HEX: {
+      const hexId = hexFromIndex(wire.object);
+      if (!hexId) return;
+      const grantedWeapon = wire.weapon < weapons.length ? weapons[wire.weapon]?.id : undefined;
+      return {
+        type: 'hex',
+        actorId,
+        hexId,
+        position: at,
+        ...(grantedWeapon ? { weaponId: grantedWeapon } : {}),
+        count: wire.other,
+      };
+    }
   }
 }

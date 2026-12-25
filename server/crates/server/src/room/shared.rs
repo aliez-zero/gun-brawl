@@ -2,6 +2,7 @@
 
 use bytes::Bytes;
 use gunbrawl_bot::BotController;
+use gunbrawl_core::hex::normalize_hex_names;
 use gunbrawl_core::types::{ActorStatus, Control, Difficulty, GameMode};
 use gunbrawl_proto::{encode, PHASE_LOBBY, PHASE_RESULT, S2C, SLOT_BOT, SLOT_EMPTY, SLOT_HUMAN};
 use std::time::Instant;
@@ -26,6 +27,7 @@ impl Room {
                     ready: true,
                     difficulty: self.rules.bot_difficulty,
                     sidearm: sidearm.clone(),
+                    hexes: Vec::new(),
                 };
             }
         }
@@ -54,7 +56,12 @@ impl Room {
     pub(super) fn handle_shared(&mut self, command: Command) {
         match command {
             Command::PrivateInput { .. } | Command::PrivateControl { .. } => {}
-            Command::Join { player, sender } => {
+            Command::Join {
+                player,
+                sidearm,
+                hexes,
+                sender,
+            } => {
                 if self.phase != PHASE_LOBBY {
                     let mut bytes = Vec::new();
                     if gunbrawl_proto::encode_into(
@@ -81,13 +88,19 @@ impl Room {
                 if self.host == 0 {
                     self.host = player.id;
                 }
+                let valid_sidearm = if self.content.is_pistol(&sidearm) {
+                    sidearm
+                } else {
+                    "pistol".into()
+                };
                 self.slots[slot_index] = Slot {
                     kind: SLOT_HUMAN,
                     player: player.id,
                     name: player.name.clone(),
                     ready: false,
                     difficulty: 1,
-                    sidearm: "pistol".into(),
+                    sidearm: valid_sidearm,
+                    hexes: normalize_hex_names(&hexes),
                 };
                 self.players.insert(player.id, sender);
                 self.broadcast_room();
@@ -149,6 +162,7 @@ impl Room {
                         ready: true,
                         difficulty,
                         sidearm,
+                        hexes: Vec::new(),
                     };
                 } else if kind == SLOT_EMPTY && self.slots[slot_index].player != player {
                     self.slots[slot_index] = Slot::empty();

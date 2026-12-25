@@ -24,6 +24,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use bytes::Bytes;
 use gunbrawl_bot::BotController;
 use gunbrawl_content::Content;
+use gunbrawl_core::hex::HexId;
 use gunbrawl_core::types::{
     ActorConfig, Control, Difficulty, DropMode, GameMode, MapDef, MatchConfig, MatchPhase,
     WeaponTier,
@@ -67,6 +68,8 @@ pub struct Player {
 pub enum Command {
     Join {
         player: Player,
+        sidearm: String,
+        hexes: Vec<String>,
         sender: mpsc::UnboundedSender<Bytes>,
     },
     /// Re-attach a known player after a reconnect; the slot is kept for 60 s.
@@ -121,6 +124,7 @@ struct Slot {
     ready: bool,
     difficulty: u8,
     sidearm: String,
+    hexes: Vec<HexId>,
 }
 
 impl Slot {
@@ -132,6 +136,7 @@ impl Slot {
             ready: false,
             difficulty: 1,
             sidearm: "pistol".into(),
+            hexes: Vec::new(),
         }
     }
 }
@@ -320,6 +325,7 @@ impl Room {
                 color: 0xffffff,
                 control,
                 sidearm,
+                hexes: self.slots[slot].hexes.clone(),
             });
             self.actor_slots.push(slot);
         }
@@ -544,6 +550,12 @@ impl Room {
                     name: slot.name.clone(),
                     ready: slot.ready,
                     difficulty: slot.difficulty,
+                    sidearm: slot.sidearm.clone(),
+                    hexes: slot
+                        .hexes
+                        .iter()
+                        .map(|hex| hex.as_str().to_string())
+                        .collect(),
                 })
                 .collect(),
             weapons: self

@@ -149,10 +149,15 @@ export class NetClient {
   /** Simulate a network drop for the public reconnect check. */
   dropConnection(): void { this.socket?.close(); }
 
-  createRoom(name: string, map: string, stocks: number, duration: number, dropMode: number): void {
-    this.send({ type: 'createRoom', name, map, stocks, duration, dropMode });
+  createRoom(
+    name: string, map: string, stocks: number, duration: number, dropMode: number,
+    sidearm = 'pistol', hexes: readonly string[] = [],
+  ): void {
+    this.send({ type: 'createRoom', name, map, stocks, duration, dropMode, sidearm, hexes: [...hexes] });
   }
-  joinRoom(code: string, name: string): void { this.send({ type: 'joinRoom', code: code.trim().toUpperCase(), name }); }
+  joinRoom(code: string, name: string, sidearm = 'pistol', hexes: readonly string[] = []): void {
+    this.send({ type: 'joinRoom', code: code.trim().toUpperCase(), name, sidearm, hexes: [...hexes] });
+  }
   ready(ready: boolean): void { this.send({ type: 'ready', ready }); }
   pickSlot(slot: number, kind: number, difficulty: number): void { this.send({ type: 'pickSlot', slot, kind, difficulty }); }
   start(): void { this.send({ type: 'start' }); }

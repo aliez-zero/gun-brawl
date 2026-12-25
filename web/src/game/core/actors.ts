@@ -89,16 +89,21 @@ export function createActor(
   centerX: number,
   startingWeapon: WeaponDefinition,
 ): ActorState {
+  const hexes = config.hexes ? [...config.hexes] : [];
+  const maxJumps = hexes.includes('triple-jump') ? 3 : 2;
+  const bombs = BOMB.perLife + (hexes.includes('bomb-belt') ? 3 : 0);
   return {
     config, position: { ...spawn }, previous: { ...spawn },
     moveVelocity: 0, verticalVelocity: 0, impulse: { x: 0, y: 0 },
     facing: spawn.x < centerX ? 1 : -1,
-    groundedOn: null, airdropping: false, jumpsRemaining: 2, coyoteRemaining: 0, jumpBuffer: 0,
+    groundedOn: null, airdropping: false, jumpsRemaining: maxJumps, coyoteRemaining: 0, jumpBuffer: 0,
     dropPlatform: null, dropRemaining: 0, stocks, status: 'alive',
     respawnRemaining: 0, protectionRemaining: PROTECTION_TIME, fireCooldown: 0, reloadRemaining: 0,
     spinUpElapsed: 0,
     weapon: createWeaponInstance(startingWeapon),
-    bombsRemaining: BOMB.perLife, bombCooldown: 0, bombChain: 0, lastBombExplosionAt: null,
+    bombsRemaining: bombs, bombCooldown: 0, bombChain: 0, lastBombExplosionAt: null,
     lastHit: null, stats: { knockouts: 0, falls: 0, selfFalls: 0 },
+    hexes, arsenalTimer: hexes.includes('arsenal-drop') ? 12 : 0, arsenalCount: 0,
+    frenzyRemaining: 0, clutchActive: false,
   };
 }

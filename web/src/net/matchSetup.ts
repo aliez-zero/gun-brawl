@@ -1,7 +1,8 @@
 import { presetAppearance } from '../content/appearances';
+import { normalizeHexLoadout } from '../content/hexes';
 import { getArena } from '../content/maps';
 import { createTrainingState, TRAINING_TASKS } from '../content/tutorial';
-import { BASIC_PISTOL, getWeapon } from '../content/weapons';
+import { BASIC_PISTOL, getWeapon, normalizePistolId } from '../content/weapons';
 import { createActor } from '../game/core/actors';
 import type { ActorConfig, Difficulty, DropMode, MatchConfig, MatchState } from '../game/core/types';
 import { randomId } from '../ids';
@@ -13,11 +14,12 @@ const styles = ['cowboy', 'ronin', 'operative', 'astronaut', 'knight'] as const;
 
 function privateActor(actor: ActorConfig): PrivateMatch['actors'][number] {
   const sidearm = actor.sidearm ?? 'pistol';
+  const hexes = normalizeHexLoadout(actor.hexes);
   switch (actor.control) {
-    case 'human': return { name: actor.name, kind: actor.inputSlot, difficulty: 1, sidearm };
-    case 'bot': return { name: actor.name, kind: 3, difficulty: difficulties.indexOf(actor.difficulty), sidearm };
-    case 'dummy': return { name: actor.name, kind: 4, difficulty: 1, sidearm };
-    case 'external': return { name: actor.name, kind: 5, difficulty: 1, sidearm };
+    case 'human': return { name: actor.name, kind: actor.inputSlot, difficulty: 1, sidearm, hexes };
+    case 'bot': return { name: actor.name, kind: 3, difficulty: difficulties.indexOf(actor.difficulty), sidearm, hexes };
+    case 'dummy': return { name: actor.name, kind: 4, difficulty: 1, sidearm, hexes };
+    case 'external': return { name: actor.name, kind: 5, difficulty: 1, sidearm, hexes };
   }
 }
 
@@ -38,7 +40,14 @@ export function privateSetup(config: MatchConfig): PrivateMatch {
 
 export function sharedMatchConfig(room: RoomView): MatchConfig {
   const actors = room.slots.filter((slot) => slot.kind !== SLOT_EMPTY).map((slot, index): ActorConfig => {
-    const look = { id: `p${index}`, name: slot.name, color: 0xffffff, appearance: presetAppearance(styles[index % styles.length]!) };
+    const look = {
+      id: `p${index}`,
+      name: slot.name,
+      color: 0xffffff,
+      appearance: presetAppearance(styles[index % styles.length]!),
+      sidearm: normalizePistolId(slot.sidearm),
+      hexes: normalizeHexLoadout(slot.hexes),
+    };
     if (slot.kind === SLOT_BOT) return { ...look, control: 'bot', difficulty: difficulties[slot.difficulty] ?? 'normal' };
     return { ...look, control: 'human', inputSlot: index % 2 === 0 ? 1 : 2 };
   });

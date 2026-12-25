@@ -12,6 +12,7 @@ use std::sync::OnceLock;
 use gunbrawl_content::Content;
 use gunbrawl_core::actor::create_actor;
 use gunbrawl_core::constants::{FIXED_STEP, MOVEMENT};
+use gunbrawl_core::hex::HexId;
 use gunbrawl_core::movement::move_actor;
 use gunbrawl_core::types::{ActorConfig, ActorInput, ActorState, Control, MapDef, Vec2, WeaponDef};
 
@@ -36,6 +37,7 @@ impl Solo {
             color: 0xffffff,
             control: Control::Human(1),
             sidearm: Some(pistol),
+            hexes: Vec::new(),
         };
         let actor = create_actor(config, spawn, 3, map.width / 2.0, pistol, definition);
         Self { map, actor }
@@ -178,7 +180,7 @@ pub extern "C" fn gb_set_pose(
     actor.vertical_velocity = vy;
     actor.facing = if facing < 0 { -1 } else { 1 };
     actor.grounded_on = if grounded != 0 { Some(0) } else { None };
-    actor.jumps_remaining = jumps.min(2) as u8;
+    actor.jumps_remaining = jumps.min(3) as u8;
 }
 
 /// Restore external force separately so movement acceleration doesn't cancel it.
@@ -212,6 +214,23 @@ pub extern "C" fn gb_set_airdropping(solo: *mut Solo, airdropping: u32) {
     }
     let actor = unsafe { &mut (*solo).actor };
     actor.airdropping = airdropping != 0;
+}
+
+/// Sync carried Hex Augments (bitmask by `HexId::index`) and frenzy timer for movement prediction.
+#[no_mangle]
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+pub extern "C" fn gb_set_hex_state(solo: *mut Solo, hex_mask: u32, frenzy_tenths: u8) {
+    if solo.is_null() {
+        return;
+    }
+    let actor = unsafe { &mut (*solo).actor };
+    actor.config.hexes.clear();
+    for &hex in &HexId::ALL {
+        if hex_mask & (1u32 << hex.index()) != 0 {
+            actor.config.hexes.push(hex);
+        }
+    }
+    actor.hex_state.frenzy_remaining = f64::from(frenzy_tenths) / 10.0;
 }
 
 /// Restore platform and timer state before replaying buffered inputs.

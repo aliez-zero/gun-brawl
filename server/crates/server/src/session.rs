@@ -266,6 +266,8 @@ async fn handle_message(
             stocks,
             duration,
             drop_mode,
+            sidearm,
+            hexes,
         } => {
             if !name.is_empty() && name.chars().count() <= 16 {
                 session.name = name;
@@ -290,7 +292,10 @@ async fn handle_message(
                 );
                 return;
             };
-            if state.lobby.join(&code, session.player(), out_tx.clone()) {
+            if state
+                .lobby
+                .join(&code, session.player(), sidearm, hexes, out_tx.clone())
+            {
                 remember_room(state, &session.token, &session.name, &code);
                 session.room = Some(JoinedRoom::Shared(code));
             } else {
@@ -303,7 +308,12 @@ async fn handle_message(
                 );
             }
         }
-        C2S::JoinRoom { code, name } => {
+        C2S::JoinRoom {
+            code,
+            name,
+            sidearm,
+            hexes,
+        } => {
             if !name.is_empty() && name.chars().count() <= 16 {
                 session.name = name;
             }
@@ -317,7 +327,10 @@ async fn handle_message(
                 );
                 return;
             }
-            if state.lobby.join(&code, session.player(), out_tx.clone()) {
+            if state
+                .lobby
+                .join(&code, session.player(), sidearm, hexes, out_tx.clone())
+            {
                 remember_room(state, &session.token, &session.name, &code);
                 session.room = Some(JoinedRoom::Shared(code));
             } else {

@@ -3,7 +3,7 @@ import { DeepSeekClient } from '../adapters/ai/DeepSeekClient';
 import type { DeepSeekSession, DeepSeekStatus } from '../adapters/ai/DeepSeekClient';
 import { DEFAULT_KEY_BINDINGS } from '../content/controls';
 import type { KeyBindings } from '../content/controls';
-import type { BattleEvent, CharacterAppearance, HumanSlot, MapDefinition, MatchState, WeaponId } from '../game/core/types';
+import type { BattleEvent, CharacterAppearance, HexId, HumanSlot, MapDefinition, MatchState, WeaponId } from '../game/core/types';
 import { KeyboardInput } from '../presentation/KeyboardInput';
 import { ArenaRenderer } from '../presentation/ArenaRenderer';
 import { FieldLayer } from '../presentation/FieldLayer';
@@ -120,6 +120,7 @@ export class ArenaScene extends Phaser.Scene {
   placeTrainingDummy(preset: number): void { this.source?.placeTrainingDummy(preset); }
   spawnTrainingDrop(): void { this.source?.spawnTrainingDrop(); }
   selectTrainingWeapon(slotOrId: number | WeaponId): boolean { return this.source?.selectTrainingWeapon(slotOrId) ?? false; }
+  setTrainingHexes(hexes: readonly HexId[]): boolean { return this.source?.setTrainingHexes(hexes) ?? false; }
   get matchState(): Readonly<MatchState> | null { return this.source?.state ?? null; }
 
   update(_time: number, delta: number): void {

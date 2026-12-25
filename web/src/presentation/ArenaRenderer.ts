@@ -2,6 +2,7 @@ import type { LocalRenderPose } from '../net/MatchSource';
 import Phaser from 'phaser';
 import { presetAppearance } from '../content/appearances';
 import { TRAINING_ARENA } from '../content/maps';
+import { getHex } from '../content/hexes';
 import { getWeapon, weaponBurstImpulse } from '../content/weapons';
 import { ACTOR_HEIGHT, ACTOR_WIDTH, SNIPER_HITBOX_MIN_SPEED, SNIPER_HITBOX_VERTICAL_PAD } from '../game/core/constants';
 import type { BattleEvent, CharacterAppearance, HumanSlot, MapDefinition, MatchState, Vec2, WeaponId } from '../game/core/types';
@@ -12,17 +13,19 @@ import { humanoidArtKey } from './characters/HumanoidArt';
 import { HumanoidMotion, mountedWeaponMuzzle, previewHumanoidPose } from './characters/HumanoidRig';
 import type { HumanoidPose, WeaponMount } from './characters/HumanoidRig';
 import { HumanoidView } from './characters/HumanoidView';
+import { CharacterVfx, projectGroundShadow, type GroundShadow } from './characters/CharacterVfx';
 
 interface Effect extends Vec2 {
   life: number;
   maxLife?: number;
-  kind: 'hit' | 'shot' | 'respawn' | 'tracer';
+  kind: 'hit' | 'shot' | 'respawn' | 'tracer' | 'hex';
   weaponId?: WeaponId;
   actorId?: string;
   facing?: -1 | 1;
   placed?: boolean;
   endX?: number;
   dirX?: number;
+  hexColor?: number;
 }
 interface CharacterView { rig?: HumanoidView; label: Phaser.GameObjects.Text }
 
@@ -37,6 +40,9 @@ export class ArenaRenderer {
   private readonly landedAt = new Map<string, number>();
   private readonly wasAirborne = new Set<string>();
   private readonly humanoidMotions = new Map<string, HumanoidMotion>();
+  private readonly lastReloadProgress = new Map<string, number>();
+  private readonly skidAt = new Map<string, number>();
+  private readonly characterVfx = new CharacterVfx();
   readonly weaponMounts = new Map<string, WeaponMount>();
   private effects: Effect[] = [];
   private clock = 0;
@@ -78,7 +84,9 @@ export class ArenaRenderer {
 
   reset(): void {
     this.effects = [];
+    this.characterVfx.clear();
     this.hitAt.clear(); this.landedAt.clear(); this.wasAirborne.clear(); this.clock = 0;
+    this.lastReloadProgress.clear(); this.skidAt.clear();
     for (const view of this.views.values()) { view.rig?.destroy(); view.label.destroy(); }
     this.humanoidMotions.clear(); this.weaponMounts.clear();
     this.views.clear(); this.shadows.clear(); this.effectsView.clear();
@@ -116,7 +124,27 @@ export class ArenaRenderer {
         if (event.weaponId === 'cannon') this.scene.cameras.main.shake(95, 0.0024);
         else if (event.weaponId === 'hellfire') this.scene.cameras.main.shake(70, 0.0016);
       }
-      if (event.type === 'respawn') { this.wasAirborne.delete(event.actorId); this.landedAt.delete(event.actorId); this.hitAt.delete(event.actorId); this.humanoidMotions.delete(event.actorId); }
+      if (event.type === 'respawn') {
+        this.wasAirborne.delete(event.actorId);
+        this.landedAt.delete(event.actorId);
+        this.hitAt.delete(event.actorId);
+        this.humanoidMotions.delete(event.actorId);
+        this.lastReloadProgress.delete(event.actorId);
+        this.skidAt.delete(event.actorId);
+      }
+      if (event.type === 'hex') {
+        const hex = getHex(event.hexId);
+        const color = Number.parseInt(hex.accent.slice(1), 16) || 0xe879f9;
+        this.effects.push({
+          x: event.position.x,
+          y: event.position.y - 28,
+          life: 0.42,
+          maxLife: 0.42,
+          kind: 'hex',
+          actorId: event.actorId,
+          hexColor: color,
+        });
+      }
       if (event.type === 'ringout' && !this.reducedMotion) this.scene.cameras.main.shake(110, 0.002);
     }
     this.effects = this.effects.slice(-96);
@@ -166,12 +194,43 @@ export class ArenaRenderer {
       const look = actor.config.appearance ?? presetAppearance('cowboy');
       let motion = this.humanoidMotions.get(id);
       if (!motion) { motion = new HumanoidMotion(); this.humanoidMotions.set(id, motion); }
-      const rigPose = motion.sample(actor, frozen ? 0 : seconds, hurtAge, landingAge);
+      const victory = state.phase === 'finished' && state.result?.winner === id ? 1 : 0;
+      const rigPose = motion.sample(actor, frozen ? 0 : seconds, hurtAge, landingAge, victory);
+      const shadow = projectGroundShadow(x, y, state.config.map.platforms);
       this.character(id, look, x, y, actor.facing, 1,
-        actor.protectionRemaining > 0 ? 0.78 : 1, actor.config.name, actor.config.color, rigPose, hurtAge < 0.12);
+        actor.protectionRemaining > 0 ? 0.78 : 1, actor.config.name, actor.config.color, rigPose, hurtAge < 0.12, shadow);
+      if (!frozen) {
+        const events = motion.lastEvents;
+        if (events?.footstep) this.characterVfx.emitFootstep(x, y, actor.facing);
+        if (events?.jumped) this.characterVfx.emitJump(x, y);
+        if (events?.doubleJumped) this.characterVfx.emitDoubleJump(x, y);
+        if (events?.landForce) this.characterVfx.emitLanding(x, y, events.landForce);
+        if (events?.turned) this.characterVfx.emitSkid(x, y, -actor.facing);
+        if (events?.skidding && this.clock - (this.skidAt.get(id) ?? -1) > 0.05) {
+          this.skidAt.set(id, this.clock);
+          this.characterVfx.emitSkid(x, y, actor.impulse.x >= 0 ? 1 : -1);
+        }
+        const reloadDuration = actor.weapon.definition.reloadTime ?? 1;
+        const reloadProgress = actor.reloadRemaining > 0 ? Math.max(0, Math.min(1, 1 - actor.reloadRemaining / reloadDuration)) : 0;
+        const prevReload = this.lastReloadProgress.get(id) ?? 0;
+        if (prevReload < 0.18 && reloadProgress >= 0.18) {
+          const mount = this.weaponMounts.get(id);
+          this.characterVfx.emitMagazine(mount?.x ?? x, mount?.y ?? y - 34, actor.facing, actor.weapon.definition.id);
+        }
+        this.lastReloadProgress.set(id, reloadProgress);
+      }
       if (actor.protectionRemaining > 0) {
         g.lineStyle(2, actor.config.color, 0.65);
         g.strokeEllipse(x, y - 40, 65, 98);
+      }
+      if ((actor.frenzyRemaining ?? 0) > 0) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.clock * 14 + index);
+        g.lineStyle(2.2, 0xfb923c, 0.45 + 0.4 * pulse);
+        g.strokeEllipse(x, y - 34, 54 + pulse * 6, 80 + pulse * 6);
+      }
+      if (actor.clutchActive) {
+        g.lineStyle(2.0, 0xeab308, 0.65);
+        g.strokeEllipse(x, y - 6, 46, 13);
       }
       const knockSpeed = Math.abs(actor.impulse.x);
       if (knockSpeed >= 480) {
@@ -327,6 +386,14 @@ export class ArenaRenderer {
         if (mount && actor && actor.weapon.definition.id === (effect.weaponId ?? 'pistol')) {
           Object.assign(effect, mountedWeaponMuzzle(mount, effect.weaponId ?? 'pistol', actor.facing));
         }
+        if (effect.kind === 'shot' && !frozen && actor) {
+          this.characterVfx.emitShellCasing(
+            mount?.x ?? effect.x,
+            mount?.y ?? effect.y,
+            actor.facing,
+            effect.weaponId ?? 'pistol',
+          );
+        }
         if (effect.kind === 'tracer') {
           effect.endX = this.resolveTracerEndX(state, effect);
         }
@@ -342,6 +409,24 @@ export class ArenaRenderer {
       const opacity = Math.max(0, effect.life / maxLife);
       if (effect.kind === 'tracer') {
         this.drawTracer(g, effect, opacity);
+        continue;
+      }
+      if (effect.kind === 'hex') {
+        const hexColor = effect.hexColor ?? 0xe879f9;
+        const r = (1 - opacity) * 44 + 14;
+        g.lineStyle(2.6, hexColor, opacity);
+        g.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i - Math.PI / 6;
+          const px = effect.x + Math.cos(a) * r;
+          const py = effect.y + Math.sin(a) * r;
+          if (i === 0) g.moveTo(px, py);
+          else g.lineTo(px, py);
+        }
+        g.closePath();
+        g.strokePath();
+        g.lineStyle(1.4, 0xffffff, opacity * 0.7);
+        g.strokeCircle(effect.x, effect.y, r * 0.65);
         continue;
       }
       const radius = (1 - opacity) * (effect.kind === 'respawn' ? 45 : 22) + 3;
@@ -363,6 +448,8 @@ export class ArenaRenderer {
       } else g.strokeCircle(effect.x, effect.y, radius);
     }
     this.effects = this.effects.filter((effect) => effect.life > 0);
+    this.characterVfx.step(frozen ? 0 : seconds, state.config.map.platforms);
+    this.characterVfx.renderPhaser(g);
   }
 
   private resolveTracerEndX(state: Readonly<MatchState>, effect: Effect): number {
@@ -453,7 +540,20 @@ export class ArenaRenderer {
     }
   }
 
-  private character(id: string, look: CharacterAppearance, x: number, y: number, facing: -1 | 1, scale: number, alpha: number, name: string, identity: number, rigPose?: HumanoidPose, hurt = false): void {
+  private character(
+    id: string,
+    look: CharacterAppearance,
+    x: number,
+    y: number,
+    facing: -1 | 1,
+    scale: number,
+    alpha: number,
+    name: string,
+    identity: number,
+    rigPose?: HumanoidPose,
+    hurt = false,
+    shadow?: GroundShadow | null,
+  ): void {
     let view = this.views.get(id);
     if (!view) {
       view = {
@@ -468,8 +568,13 @@ export class ArenaRenderer {
     }
     const mount = view.rig!.draw(x, y, facing, scale, rigPose ?? previewHumanoidPose({}, look), alpha, rigPose === undefined, hurt);
     if (rigPose) this.weaponMounts.set(id, mount);
-    this.shadows.fillStyle(0x091723, 0.3 * alpha);
-    this.shadows.fillEllipse(x, y + 3, 44 * scale, 8 * scale);
+    if (shadow !== null) {
+      const sy = shadow ? shadow.y + 3 : y + 3;
+      const sw = (shadow ? shadow.widthScale : 1) * (rigPose?.rootScale?.x ?? 1);
+      const sa = (shadow ? shadow.alphaScale : 1) * alpha;
+      this.shadows.fillStyle(0x091723, 0.32 * sa);
+      this.shadows.fillEllipse(x, sy, 44 * scale * sw, 8 * scale * (0.7 + 0.3 * sw));
+    }
     const offscreen = x < 22 || x > 1258 || y < 85 || y > 710;
     const direction = x < 22 ? '←' : x > 1258 ? '→' : y < 85 ? '↑' : '↓';
     view.label.setVisible(Boolean(name)).setColor(colorCss(identity)).setPosition(Phaser.Math.Clamp(x, 44, 1236), Phaser.Math.Clamp(y - 92, 110, 674))

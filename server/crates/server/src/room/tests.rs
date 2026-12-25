@@ -87,6 +87,8 @@ fn a_room_with_a_connected_human_is_never_reclaimed() {
             id: 7,
             name: "p".to_string(),
         },
+        sidearm: "pistol".into(),
+        hexes: Vec::new(),
         sender: tx,
     });
     room.last_human_at = Instant::now() - IDLE_ROOM_TIMEOUT - Duration::from_secs(1);
@@ -103,6 +105,8 @@ fn expired_reconnect_grace_frees_the_slot_and_lets_the_room_go() {
             id: 7,
             name: "p".to_string(),
         },
+        sidearm: "pistol".into(),
+        hexes: Vec::new(),
         sender: tx,
     });
     room.handle(Command::Disconnect { player: 7 });
@@ -149,6 +153,8 @@ fn a_match_that_runs_out_of_time_is_settled_exactly_once() {
             id: 1,
             name: "a".to_string(),
         },
+        sidearm: "pistol".into(),
+        hexes: Vec::new(),
         sender: tx,
     });
     room.handle(Command::PickSlot {
@@ -183,6 +189,8 @@ fn playing_room() -> Room {
             id: 1,
             name: "human".to_string(),
         },
+        sidearm: "pistol".into(),
+        hexes: Vec::new(),
         sender: tx,
     });
     room.handle(Command::PickSlot {
@@ -283,6 +291,8 @@ fn a_match_that_ends_after_everyone_left_is_not_recorded() {
             id: 1,
             name: "gone".to_string(),
         },
+        sidearm: "pistol".into(),
+        hexes: Vec::new(),
         sender: tx,
     });
     room.handle(Command::PickSlot {
@@ -342,6 +352,8 @@ fn a_player_who_never_returns_is_eliminated_mid_match() {
                 id,
                 name: name.to_string(),
             },
+            sidearm: "pistol".into(),
+            hexes: Vec::new(),
             sender: tx,
         });
     }

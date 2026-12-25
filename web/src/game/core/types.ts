@@ -25,6 +25,29 @@ export type WeaponId =
   | 'm72' | 'rpg7' | 'at4';
 export type WeaponTier = 'standard' | 'ultimate';
 export type WeaponGrade = 'low' | 'mid' | 'high';
+export type HexTier = 'silver' | 'gold' | 'prismatic';
+export type HexId =
+  | 'arsenal-drop'
+  | 'triple-jump'
+  | 'glass-cannon'
+  | 'martyrdom-nova'
+  | 'last-mag-surge'
+  | 'longshot-grow'
+  | 'bounty-rampage'
+  | 'clutch-anchor'
+  | 'sleight-of-hand'
+  | 'steady-stance'
+  | 'bomb-belt'
+  | 'rapid-trigger';
+export interface HexDefinition {
+  id: HexId;
+  name: string;
+  tier: HexTier;
+  tag: string;
+  summary: string;
+  detail: string;
+  accent: string;
+}
 export type CharacterStyle = 'cowboy' | 'ronin' | 'operative' | 'astronaut' | 'knight';
 export type Headwear = 'cowboy' | 'straw' | 'beret' | 'space' | 'knight' | 'none';
 export interface CharacterAppearance {
@@ -43,6 +66,8 @@ export type ActorConfig = {
   appearance?: CharacterAppearance;
   /** Initial carried pistol; also used on respawn, overtime and when a picked-up weapon runs dry. */
   sidearm?: PistolId;
+  /** Up to 3 Hex Augments carried into the match (max 1 prismatic). */
+  hexes?: HexId[];
 } & (
   | { control: 'human'; inputSlot: HumanSlot }
   | { control: 'bot'; difficulty: Difficulty }
@@ -219,6 +244,16 @@ export interface ActorState {
   lastBombExplosionAt: number | null;
   lastHit: { by: string; at: number } | null;
   stats: { knockouts: number; falls: number; selfFalls: number };
+  /** Carried Hex Augments active for this actor. */
+  hexes?: HexId[];
+  /** Runtime state for `arsenal-drop`: seconds until next weapon grant (0 when absent). */
+  arsenalTimer?: number;
+  /** Runtime state for `arsenal-drop`: grants modulo 3 (0, 1, 2; next grant at 2 is ultimate). */
+  arsenalCount?: number;
+  /** Runtime state for `bounty-rampage`: remaining frenzy seconds. */
+  frenzyRemaining?: number;
+  /** Runtime state for `clutch-anchor`: active near edge or under heavy knockback. */
+  clutchActive?: boolean;
 }
 
 export interface Projectile {
@@ -246,6 +281,10 @@ export interface Projectile {
   impulseCap?: number;
   /** Frozen homing parameters for guided projectiles. */
   homing?: HomingProfile;
+  /** True when fired as an empowered final-magazine round (`last-mag-surge`). */
+  empowered?: boolean;
+  /** True when projectile gains bonus knockback with travel distance (`longshot-grow`). */
+  growLongshot?: boolean;
 }
 
 export interface WeaponDrop {
@@ -270,7 +309,7 @@ export interface Bomb {
   radius: number;
 }
 
-export type ExplosionSource = 'bomb' | 'rocket';
+export type ExplosionSource = 'bomb' | 'rocket' | 'hex';
 
 /** T02 owns the resolver. T01's rocket and T02's bomb pass a request, then apply the returned hits. */
 export interface ExplosionRequest {
@@ -338,6 +377,7 @@ export type BattleEvent =
   | { type: 'pickup'; actorId: string; weaponId: WeaponId; position: Vec2; dropId: number }
   | { type: 'ringout'; actorId: string; position: Vec2; creditedTo: string | null }
   | { type: 'respawn'; actorId: string; position: Vec2 }
+  | { type: 'hex'; actorId: string; hexId: HexId; position: Vec2; weaponId?: WeaponId; count?: number }
   | { type: 'phase'; phase: MatchPhase }
   | { type: 'overtime' }
   | { type: 'finished'; result: MatchResult };

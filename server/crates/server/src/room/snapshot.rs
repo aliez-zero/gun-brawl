@@ -36,7 +36,23 @@ pub(super) fn build(
         .map(|actor| {
             let flags = u8::from(actor.grounded_on.is_some())
                 | ((actor.jumps_remaining.min(3)) << 1)
-                | (u8::from(actor.airdropping) << 3);
+                | (u8::from(actor.airdropping) << 3)
+                | (u8::from(actor.hex_state.frenzy_remaining > 1e-8) << 4)
+                | (u8::from(actor.hex_state.clutch_active) << 5);
+            let arsenal_state = if actor
+                .config
+                .hexes
+                .contains(&gunbrawl_core::hex::HexId::ArsenalDrop)
+            {
+                let count_mod = (actor.hex_state.arsenal_count % 3) & 0x0f;
+                let secs = (actor.hex_state.arsenal_timer.ceil().clamp(0.0, 15.0) as u8) & 0x0f;
+                (count_mod << 4) | secs
+            } else {
+                0
+            };
+            let frenzy_tenths = (actor.hex_state.frenzy_remaining * 10.0)
+                .ceil()
+                .clamp(0.0, 255.0) as u8;
             ActorSnap {
                 id: actor.config.id,
                 x: quantize_pos(actor.position.x as f32),
@@ -78,6 +94,8 @@ pub(super) fn build(
                 knockouts: actor.stats.knockouts,
                 falls: actor.stats.falls,
                 self_falls: actor.stats.self_falls,
+                arsenal_state,
+                frenzy_tenths,
             }
         })
         .collect();
@@ -192,7 +210,11 @@ pub(super) fn event_snap(event: &BattleEvent) -> Option<EventSnap> {
             position,
             radius,
         } => EventSnap {
-            other: u8::from(source == ExplosionSource::Rocket),
+            other: match source {
+                ExplosionSource::Bomb => 0,
+                ExplosionSource::Rocket => 1,
+                ExplosionSource::Hex => 2,
+            },
             radius: radius.round() as u16,
             ..base(EVENT_EXPLOSION, owner, position)
         },
@@ -237,6 +259,18 @@ pub(super) fn event_snap(event: &BattleEvent) -> Option<EventSnap> {
             ..base(EVENT_RINGOUT, actor, position)
         },
         Respawn { actor, position } => base(EVENT_RESPAWN, actor, position),
+        HexTrigger {
+            actor,
+            hex,
+            position,
+            weapon,
+            count,
+        } => EventSnap {
+            weapon: weapon.unwrap_or(u8::MAX),
+            object: u32::from(hex.index()),
+            other: count,
+            ..base(EVENT_HEX, actor, position)
+        },
         Phase(phase) => EventSnap {
             other: phase_id(phase),
             ..base(EVENT_PHASE, 0, Vec2::ZERO)

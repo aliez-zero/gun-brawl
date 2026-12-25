@@ -1,3 +1,4 @@
+import { hexIndex } from '../content/hexes';
 import { ACTOR_WIDTH, FIXED_STEP } from '../game/core/constants';
 import type { ActorInput, ActorState, HumanSlot, MapDefinition, MatchState, Vec2, WeaponDefinition } from '../game/core/types';
 import { idleInput } from '../game/core/types';
@@ -54,10 +55,16 @@ class LocalPrediction {
     while (this.history.length && this.history[0]!.seq <= ack) this.history.shift();
 
     const before = this.wasm.pose(this.handle);
+    let hexMask = 0;
+    for (const hex of this.actor.hexes ?? this.actor.config.hexes ?? []) {
+      const idx = hexIndex(hex);
+      if (idx >= 0) hexMask |= 1 << idx;
+    }
     this.wasm.reconcile(this.handle, {
       ...position(wire), vx: wire.vx / 8, vy: wire.vy / 8, impulseX: wire.impulseX / 8, impulseY: wire.impulseY / 8,
       facing: wire.facing, grounded: wire.flags & 1, jumps: (wire.flags >> 1) & 3,
       weapon: wire.weapon, airdropping: (wire.flags >> 3) & 1,
+      hexMask, frenzyTenths: wire.frenzyTenths,
       groundedPlatform: wire.groundedPlatform, dropPlatform: wire.dropPlatform,
       dropTimer: wire.dropTimer, coyoteTimer: wire.coyoteTimer, jumpTimer: wire.jumpTimer,
     });

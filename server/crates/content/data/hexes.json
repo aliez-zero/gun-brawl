@@ -1,0 +1,62 @@
+[
+  {
+    "id": "arsenal-drop",
+    "name": "天降军火",
+    "tier": "prismatic"
+  },
+  {
+    "id": "triple-jump",
+    "name": "御风三段",
+    "tier": "prismatic"
+  },
+  {
+    "id": "glass-cannon",
+    "name": "玻璃大炮",
+    "tier": "prismatic"
+  },
+  {
+    "id": "martyrdom-nova",
+    "name": "绝境核爆",
+    "tier": "prismatic"
+  },
+  {
+    "id": "last-mag-surge",
+    "name": "决胜末弹",
+    "tier": "gold"
+  },
+  {
+    "id": "longshot-grow",
+    "name": "越飞越狠",
+    "tier": "gold"
+  },
+  {
+    "id": "bounty-rampage",
+    "name": "越战越勇",
+    "tier": "gold"
+  },
+  {
+    "id": "clutch-anchor",
+    "name": "背水一战",
+    "tier": "gold"
+  },
+  {
+    "id": "sleight-of-hand",
+    "name": "快手装填",
+    "tier": "silver"
+  },
+  {
+    "id": "steady-stance",
+    "name": "重装下盘",
+    "tier": "silver"
+  },
+  {
+    "id": "bomb-belt",
+    "name": "爆破腰带",
+    "tier": "silver"
+  },
+  {
+    "id": "rapid-trigger",
+    "name": "超频扳机",
+    "tier": "silver"
+  }
+]

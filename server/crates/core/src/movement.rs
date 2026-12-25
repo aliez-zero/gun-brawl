@@ -4,6 +4,7 @@
 //! epsilon is kept so the golden replay stays inside a pixel.
 
 use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, AIRDROP, MOVEMENT, PROTECTION_TIME};
+use crate::hex::{jump_power_scale, max_jumps, move_speed_scale};
 use crate::math::{approach, pow};
 use crate::types::{ActorInput, ActorState, ActorStatus, MapDef, PlatformKind};
 
@@ -31,12 +32,15 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     } else {
         (actor.coyote_remaining - dt).max(0.0)
     };
+    let jump_cap = max_jumps(actor);
+    let speed_mult = move_speed_scale(actor);
+    let jump_mult = jump_power_scale(actor);
     if actor.grounded_on.is_none()
         && actor.coyote_remaining == 0.0
         && !actor.airdropping
-        && actor.jumps_remaining == 2
+        && actor.jumps_remaining == jump_cap
     {
-        actor.jumps_remaining = 1;
+        actor.jumps_remaining = jump_cap.saturating_sub(1);
     }
 
     let grounded_kind = actor
@@ -50,7 +54,7 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
         actor.grounded_on = None;
         actor.coyote_remaining = 0.0;
         actor.jump_buffer = 0.0;
-        actor.jumps_remaining = 1;
+        actor.jumps_remaining = jump_cap.saturating_sub(1);
         actor.position.y += 2.0;
     } else if actor.jump_buffer > 0.0
         && (actor.grounded_on.is_some()
@@ -59,13 +63,13 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     {
         let ground_jump = actor.grounded_on.is_some() || actor.coyote_remaining > 0.0;
         actor.vertical_velocity = -(if ground_jump {
-            MOVEMENT.jump * scale
+            MOVEMENT.jump * scale * jump_mult
         } else {
-            MOVEMENT.air_jump * scale
+            MOVEMENT.air_jump * scale * jump_mult
         });
         actor.impulse.y = 0.0;
         actor.jumps_remaining = if ground_jump {
-            1
+            jump_cap.saturating_sub(1)
         } else {
             actor.jumps_remaining.saturating_sub(1)
         };
@@ -79,9 +83,9 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
     }
     actor.move_velocity = approach(
         actor.move_velocity,
-        input.move_x as f64 * MOVEMENT.speed * scale,
+        input.move_x as f64 * MOVEMENT.speed * scale * speed_mult,
         (if input.move_x != 0 {
-            MOVEMENT.acceleration * scale
+            MOVEMENT.acceleration * scale * speed_mult
         } else {
             MOVEMENT.braking * scale
         }) * dt,
@@ -149,7 +153,7 @@ pub fn move_actor(actor: &mut ActorState, input: ActorInput, map: &MapDef, dt: f
             let landed_from_airdrop = actor.airdropping;
             actor.grounded_on = Some(platform.id);
             actor.airdropping = false;
-            actor.jumps_remaining = 2;
+            actor.jumps_remaining = jump_cap;
             if landed_from_airdrop {
                 actor.protection_remaining = actor.protection_remaining.max(PROTECTION_TIME);
             }

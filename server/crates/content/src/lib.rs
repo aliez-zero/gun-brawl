@@ -12,6 +12,7 @@ const MAPS_JSON: &str = include_str!("../data/maps.json");
 const WEAPONS_JSON: &str = include_str!("../data/weapons.json");
 const DROPS_JSON: &str = include_str!("../data/drops.json");
 const CAMPAIGN_JSON: &str = include_str!("../data/campaign.json");
+const HEXES_JSON: &str = include_str!("../data/hexes.json");
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,7 +63,13 @@ impl Content {
         let default_drops = resolve_drops(&weapons, &raw.default)?;
         let standard_drops = resolve_drops(&weapons, &raw.standard)?;
         let campaign = serde_json::from_str(CAMPAIGN_JSON).map_err(|error| error.to_string())?;
-        let hash = fnv1a(&[MAPS_JSON, WEAPONS_JSON, DROPS_JSON, CAMPAIGN_JSON]);
+        let hash = fnv1a(&[
+            MAPS_JSON,
+            WEAPONS_JSON,
+            DROPS_JSON,
+            CAMPAIGN_JSON,
+            HEXES_JSON,
+        ]);
         Ok(Self {
             maps,
             weapons,

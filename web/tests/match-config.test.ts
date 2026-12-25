@@ -111,10 +111,10 @@ describe('T07 custom match configuration', () => {
       duration: 240,
       dropMode: 1,
       slots: [
-        { kind: SLOT_HUMAN, player: 1, name: '玩家 1', ready: true, difficulty: 1 },
-        { kind: SLOT_BOT, player: 0, name: '对手 AI', ready: true, difficulty: 2 },
-        { kind: SLOT_BOT, player: 0, name: 'AI 3', ready: true, difficulty: 2 },
-        { kind: SLOT_BOT, player: 0, name: 'AI 4', ready: true, difficulty: 2 },
+        { kind: SLOT_HUMAN, player: 1, name: '玩家 1', ready: true, difficulty: 1, sidearm: 'pistol', hexes: [] },
+        { kind: SLOT_BOT, player: 0, name: '对手 AI', ready: true, difficulty: 2, sidearm: 'pistol', hexes: [] },
+        { kind: SLOT_BOT, player: 0, name: 'AI 3', ready: true, difficulty: 2, sidearm: 'pistol', hexes: [] },
+        { kind: SLOT_BOT, player: 0, name: 'AI 4', ready: true, difficulty: 2, sidearm: 'pistol', hexes: [] },
       ],
       weapons: ['pistol'],
     });

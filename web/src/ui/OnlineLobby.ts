@@ -1,3 +1,4 @@
+import { getHex, isHexId } from '../content/hexes';
 import { escapeLabel } from './format';
 import { ARENAS } from '../content/maps';
 import { SLOT_BOT, SLOT_EMPTY, type RoomView } from '../net/protocol';
@@ -28,6 +29,13 @@ export function onlineLobbyHtml(room: RoomView | null, playerId: number, status:
   }
 
   const slots = room.slots.map((slot, index) => {
+    const hexBadges = (slot.hexes ?? [])
+      .filter(isHexId)
+      .map((id) => {
+        const hex = getHex(id);
+        return `<span class="hud-hex-chip tier-${hex.tier}">${escapeLabel(hex.name)}</span>`;
+      })
+      .join('');
     const label = slot.kind === SLOT_EMPTY
       ? '空位'
       : slot.kind === SLOT_BOT
@@ -36,7 +44,7 @@ export function onlineLobbyHtml(room: RoomView | null, playerId: number, status:
     const bot = room.host === playerId && slot.kind === SLOT_EMPTY
       ? `<button data-action="online-bot" data-slot="${index}">设为 AI</button>`
       : '';
-    return `<li><span>${index + 1}. ${label}</span>${bot}</li>`;
+    return `<li><span>${index + 1}. ${label}${hexBadges ? ` ${hexBadges}` : ''}</span>${bot}</li>`;
   }).join('');
 
   const me = room.slots.find((slot) => slot.player === playerId);

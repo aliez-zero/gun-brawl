@@ -34,6 +34,8 @@ fn sample_snapshot() -> Snapshot {
         knockouts: 1,
         falls: 0,
         self_falls: 0,
+        arsenal_state: 0,
+        frenzy_tenths: 0,
     };
     Snapshot {
         tick: 12_345,

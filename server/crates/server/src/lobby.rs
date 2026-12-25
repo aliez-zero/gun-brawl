@@ -199,7 +199,14 @@ impl Lobby {
         let _ = self.send(code, Command::Close);
     }
 
-    pub fn join(&self, code: &str, player: Player, sender: mpsc::UnboundedSender<Bytes>) -> bool {
+    pub fn join(
+        &self,
+        code: &str,
+        player: Player,
+        sidearm: String,
+        hexes: Vec<String>,
+        sender: mpsc::UnboundedSender<Bytes>,
+    ) -> bool {
         if code.starts_with("private-") {
             return false;
         }
@@ -213,7 +220,15 @@ impl Lobby {
         let Some(handle) = sender_handle else {
             return false;
         };
-        handle.tx.try_send(Command::Join { player, sender }).is_ok()
+        handle
+            .tx
+            .try_send(Command::Join {
+                player,
+                sidearm,
+                hexes,
+                sender,
+            })
+            .is_ok()
     }
 
     pub fn send(&self, code: &str, command: Command) -> bool {

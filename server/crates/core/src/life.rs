@@ -2,6 +2,7 @@
 
 use crate::actor::respawn_actor;
 use crate::constants::{ACTOR_HEIGHT, ACTOR_WIDTH, HIT_CREDIT_WINDOW, RESPAWN_DELAY};
+use crate::hex::on_ringout;
 use crate::types::{ActorStatus, BattleEvent, GameMode, MatchState};
 
 pub fn update_life_timers(state: &mut MatchState, dt: f64, events: &mut Vec<BattleEvent>) {
@@ -74,5 +75,6 @@ pub fn resolve_ringouts(state: &mut MatchState, events: &mut Vec<BattleEvent>) {
             position,
             credited_to,
         });
+        on_ringout(state, index, credited_index, position, events);
     }
 }

@@ -104,6 +104,7 @@ fn build_config(content: &Content) -> MatchConfig {
             color: 0xffffff,
             control: Control::Human((index % 2) as u8 + 1),
             sidearm: None,
+            hexes: Vec::new(),
         })
         .collect();
     MatchConfig {

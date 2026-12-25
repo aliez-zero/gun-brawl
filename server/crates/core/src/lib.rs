@@ -9,6 +9,7 @@ pub mod combat;
 pub mod constants;
 pub mod drops;
 pub mod grenade;
+pub mod hex;
 pub mod life;
 pub mod match_rule;
 pub mod math;

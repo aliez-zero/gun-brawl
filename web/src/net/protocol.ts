@@ -9,7 +9,7 @@ import { writePrivateAction, writePrivateMatch } from './privateProtocol';
 import type { PrivateAction, PrivateMatch } from './privateProtocol';
 export type { PrivateAction, PrivateMatch } from './privateProtocol';
 
-export const PROTO_VERSION = 4;
+export const PROTO_VERSION = 5;
 
 export const SLOT_EMPTY = 0;
 export const SLOT_HUMAN = 1;
@@ -37,6 +37,7 @@ export const EVENT_PHASE = 11;
 export const EVENT_RELOAD = 12;
 export const EVENT_BOMB_EMPTY = 13;
 export const EVENT_OVERTIME = 14;
+export const EVENT_HEX = 15;
 
 export const HELD_FIRE = 1 << 0;
 export const EDGE_JUMP = 1 << 0;
@@ -58,6 +59,8 @@ export interface SlotView {
   name: string;
   ready: boolean;
   difficulty: number;
+  sidearm: string;
+  hexes: string[];
 }
 
 export interface RoomView {
@@ -101,6 +104,8 @@ export interface ActorSnap {
   knockouts: number;
   falls: number;
   selfFalls: number;
+  arsenalState: number;
+  frenzyTenths: number;
 }
 
 export interface ProjectileSnap {
@@ -181,8 +186,8 @@ export type ServerMessage =
 
 export type ClientMessage =
   | { type: 'hello'; content: number; token: string; build: string }
-  | { type: 'createRoom'; name: string; map: string; stocks: number; duration: number; dropMode: number }
-  | { type: 'joinRoom'; code: string; name: string }
+  | { type: 'createRoom'; name: string; map: string; stocks: number; duration: number; dropMode: number; sidearm?: string; hexes?: string[] }
+  | { type: 'joinRoom'; code: string; name: string; sidearm?: string; hexes?: string[] }
   | { type: 'pickSlot'; slot: number; kind: number; difficulty: number }
   | { type: 'ready'; ready: boolean }
   | { type: 'start' }
@@ -224,11 +229,17 @@ export function encodeClient(message: ClientMessage): Uint8Array {
       writer.u8(message.stocks);
       writer.varint(message.duration);
       writer.u8(message.dropMode);
+      writer.str(message.sidearm ?? 'pistol');
+      writer.varint(message.hexes?.length ?? 0);
+      for (const hex of message.hexes ?? []) writer.str(hex);
       break;
     case 'joinRoom':
       writer.varint(2);
       writer.str(message.code);
       writer.str(message.name);
+      writer.str(message.sidearm ?? 'pistol');
+      writer.varint(message.hexes?.length ?? 0);
+      for (const hex of message.hexes ?? []) writer.str(hex);
       break;
     case 'pickSlot':
       writer.varint(3);
@@ -311,6 +322,8 @@ function readActor(reader: Reader): ActorSnap {
     knockouts: reader.varint(),
     falls: reader.varint(),
     selfFalls: reader.varint(),
+    arsenalState: reader.u8(),
+    frenzyTenths: reader.u8(),
   };
 }
 
@@ -367,6 +380,8 @@ function readRoom(reader: Reader): RoomView {
       name: source.str(),
       ready: source.bool(),
       difficulty: source.u8(),
+      sidearm: source.str(),
+      hexes: readVec(source, (hex) => hex.str()),
     })),
     weapons: readVec(reader, (source) => source.str()),
   };

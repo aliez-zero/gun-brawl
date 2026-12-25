@@ -3,6 +3,7 @@
 use bytes::Bytes;
 use gunbrawl_bot::BotController;
 use gunbrawl_content::Content;
+use gunbrawl_core::hex::normalize_hex_names;
 use gunbrawl_core::training::{DummyMode, TASK_MASK};
 use gunbrawl_core::types::{Control, Difficulty, GameMode, MapDef};
 use gunbrawl_proto::{
@@ -147,6 +148,7 @@ impl Room {
             } else {
                 actor.sidearm
             };
+            let hexes = normalize_hex_names(&actor.hexes);
             self.slots[index] = Slot {
                 kind,
                 player: if kind == SLOT_HUMAN { player.id } else { 0 },
@@ -154,6 +156,7 @@ impl Room {
                 ready: true,
                 difficulty: eff_diff,
                 sidearm,
+                hexes,
             };
             controls.push((index, control));
         }
@@ -176,6 +179,7 @@ impl Room {
                     ready: true,
                     difficulty: bot_diff,
                     sidearm: bot_sidearm.clone(),
+                    hexes: Vec::new(),
                 };
                 controls.push((index, Control::Bot(difficulty(bot_diff))));
             }
@@ -263,6 +267,15 @@ impl Room {
                 3 => simulation.spawn_training_drop(),
                 _ => false,
             },
+            PrivateAction::SetTrainingHexes { hexes } => {
+                let normalized = normalize_hex_names(&hexes);
+                for slot in &mut self.slots {
+                    if slot.kind == SLOT_HUMAN {
+                        slot.hexes = normalized.clone();
+                    }
+                }
+                simulation.set_training_hexes(&normalized)
+            }
             PrivateAction::External { .. } => {
                 if let Some(external) = &mut self.external {
                     external.sync(&simulation.state);

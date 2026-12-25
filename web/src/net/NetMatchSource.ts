@@ -1,6 +1,7 @@
+import { normalizeHexLoadout } from '../content/hexes';
 import { getWeapon, WEAPON_SLOTS } from '../content/weapons';
 import { MAX_OBSERVATION_AGE, parseExternalAction, type CommandContext } from '../game/ai/external/Protocol';
-import type { ActorInput, BattleEvent, HumanSlot, MatchConfig, MatchResult, MatchState, WeaponDefinition, WeaponId } from '../game/core/types';
+import type { ActorInput, BattleEvent, HexId, HumanSlot, MatchConfig, MatchResult, MatchState, WeaponDefinition, WeaponId } from '../game/core/types';
 import { inputFrame, LocalPlayers, MAX_CATCH_UP } from './LocalPlayers';
 import type { LocalRenderPose, MatchSource } from './MatchSource';
 import { initialMatchState, sharedMatchConfig } from './matchSetup';
@@ -165,6 +166,18 @@ export class NetMatchSource implements MatchSource {
     const weapon = typeof slotOrId === 'number' ? WEAPON_SLOTS[slotOrId - 1] : slotOrId;
     if (!this.current.training || !weapon || !this.room.weapons.includes(weapon)) return false;
     this.client.privateControl({ type: 'selectWeapon', weapon });
+    return true;
+  }
+  setTrainingHexes(hexes: readonly HexId[]): boolean {
+    if (!this.current.training) return false;
+    const normalized = normalizeHexLoadout(hexes);
+    for (const actor of this.current.actors) {
+      if (actor.config.control === 'human') {
+        actor.config.hexes = [...normalized];
+        actor.hexes = [...normalized];
+      }
+    }
+    this.client.privateControl({ type: 'setTrainingHexes', hexes: normalized });
     return true;
   }
 

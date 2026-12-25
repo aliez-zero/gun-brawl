@@ -28,6 +28,7 @@ fn setup(mode: &str, kinds: &[u8]) -> PrivateMatch {
                 kind: *kind,
                 difficulty: 1,
                 sidearm: "pistol".into(),
+                hexes: Vec::new(),
             })
             .collect(),
         training_completed: 0,
@@ -659,12 +660,14 @@ fn admin_ai_room_overrides_and_combat_tuning_apply_to_duel_ai_only() {
                 kind: 1,
                 difficulty: 1,
                 sidearm: "p1911".into(),
+                hexes: Vec::new(),
             },
             PrivateActor {
                 name: "AI 1".into(),
                 kind: 3,
                 difficulty: 0,
                 sidearm: "pistol".into(),
+                hexes: Vec::new(),
             },
         ],
         training_completed: 0,
@@ -1070,4 +1073,190 @@ fn airdrop_spawn_descends_in_about_five_seconds_allows_two_delay_jumps_and_fast_
         0,
         "landing must clear airdropping flag"
     );
+}
+
+#[test]
+fn hex_arsenal_drop_grants_weapons_and_guarantees_ultimate_every_third_grant() {
+    let mut cfg = setup("training", &[1, 4]);
+    cfg.actors[0].hexes = vec!["arsenal-drop".into()];
+    let (mut room, _rx) = start(cfg.clone()).unwrap();
+    advance(&mut room, 182); // finish countdown
+
+    // Verify snapshot encodes active arsenal timer/count: (count_mod << 4) | secs
+    let first_snap = snapshot(&room);
+    let encoded_secs = first_snap.actors[0].arsenal_state & 0x0f;
+    let encoded_mod = first_snap.actors[0].arsenal_state >> 4;
+    assert!((11..=12).contains(&encoded_secs));
+    assert_eq!(encoded_mod, 0);
+
+    let mut grants: Vec<(u8, u8)> = Vec::new();
+    let mut last_tick = first_snap.tick;
+    for _ in 0..(38 * 60) {
+        room.step();
+        let snap = snapshot(&room);
+        if snap.tick == last_tick {
+            continue;
+        }
+        last_tick = snap.tick;
+        for ev in &snap.events {
+            if ev.kind == gunbrawl_proto::EVENT_HEX && ev.actor == 0 && ev.object == 0 {
+                grants.push((ev.weapon, ev.other));
+            }
+        }
+    }
+    assert_eq!(grants.len(), 3, "expected 3 grants in 38s, got {grants:?}");
+    let weapons = &room.content.weapons;
+    assert_eq!(grants[0].1, 1);
+    assert_eq!(grants[1].1, 2);
+    assert_eq!(grants[2].1, 3);
+    assert_eq!(
+        weapons[grants[0].0 as usize].tier,
+        gunbrawl_core::types::WeaponTier::Standard
+    );
+    assert_eq!(
+        weapons[grants[1].0 as usize].tier,
+        gunbrawl_core::types::WeaponTier::Standard
+    );
+    assert_eq!(
+        weapons[grants[2].0 as usize].tier,
+        gunbrawl_core::types::WeaponTier::Ultimate,
+        "3rd arsenal grant must be an ultimate weapon"
+    );
+
+    // Determinism check: identical seed produces identical grant sequence
+    let (mut room2, _rx2) = start(cfg).unwrap();
+    advance(&mut room2, 182);
+    let mut grants2: Vec<(u8, u8)> = Vec::new();
+    let mut last_tick2 = snapshot(&room2).tick;
+    for _ in 0..(38 * 60) {
+        room2.step();
+        let snap = snapshot(&room2);
+        if snap.tick == last_tick2 {
+            continue;
+        }
+        last_tick2 = snap.tick;
+        for ev in &snap.events {
+            if ev.kind == gunbrawl_proto::EVENT_HEX && ev.actor == 0 && ev.object == 0 {
+                grants2.push((ev.weapon, ev.other));
+            }
+        }
+    }
+    assert_eq!(grants, grants2);
+}
+
+#[test]
+fn hex_triple_jump_and_training_hotswap_work_end_to_end() {
+    let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
+    advance(&mut room, 182);
+    // Let player land cleanly on ground
+    advance(&mut room, 180);
+    assert!(room.simulation.as_ref().unwrap().state.actors[0]
+        .grounded_on
+        .is_some());
+
+    // Hot-swap Hex Augments in training room
+    control(
+        &mut room,
+        PrivateAction::SetTrainingHexes {
+            hexes: vec!["triple-jump".into(), "bomb-belt".into()],
+        },
+    );
+    room.step();
+    {
+        let p0 = &room.simulation.as_ref().unwrap().state.actors[0];
+        assert_eq!(p0.jumps_remaining, 3);
+        assert_eq!(
+            p0.bombs_remaining,
+            gunbrawl_core::constants::BOMB.per_life + 3
+        );
+    }
+
+    // Perform 3 consecutive jumps while airborne
+    input(&mut room, 0, 1, 0, 0, EDGE_JUMP);
+    advance(&mut room, 5);
+    assert_eq!(
+        room.simulation.as_ref().unwrap().state.actors[0].jumps_remaining,
+        2
+    );
+    input(&mut room, 0, 2, 0, 0, EDGE_JUMP);
+    advance(&mut room, 5);
+    assert_eq!(
+        room.simulation.as_ref().unwrap().state.actors[0].jumps_remaining,
+        1
+    );
+    input(&mut room, 0, 3, 0, 0, EDGE_JUMP);
+    advance(&mut room, 5);
+    assert_eq!(
+        room.simulation.as_ref().unwrap().state.actors[0].jumps_remaining,
+        0
+    );
+}
+
+#[test]
+fn hex_martyrdom_bounty_and_clutch_trigger_cleanly() {
+    let mut cfg = setup("local-duel", &[1, 2]);
+    cfg.actors[0].hexes = vec![
+        "martyrdom-nova".into(),
+        "bounty-rampage".into(),
+        "clutch-anchor".into(),
+    ];
+    let (mut room, _rx) = start(cfg).unwrap();
+    advance(&mut room, 182);
+
+    // Place both actors close together on main platform with protection cleared
+    {
+        let sim = room.simulation.as_mut().unwrap();
+        let (px, py) = (
+            sim.state.config.map.platforms[0].x,
+            sim.state.config.map.platforms[0].y,
+        );
+        sim.state.actors[0].position = gunbrawl_core::types::Vec2::new(px + 120.0, py);
+        sim.state.actors[0].grounded_on = Some(0);
+        sim.state.actors[0].airdropping = false;
+        sim.state.actors[0].protection_remaining = 0.0;
+        sim.state.actors[1].position = gunbrawl_core::types::Vec2::new(px + 210.0, py);
+        sim.state.actors[1].grounded_on = Some(0);
+        sim.state.actors[1].airdropping = false;
+        sim.state.actors[1].protection_remaining = 0.0;
+
+        // Trigger a reload completion on actor 0 -> martyrdom-nova shockwave blasts actor 1, self immune
+        sim.state.actors[0].weapon.ammo = Some(2);
+        sim.state.actors[0].reload_remaining = 0.01;
+    }
+    room.step();
+    {
+        let state = &room.simulation.as_ref().unwrap().state;
+        assert!(
+            state.actors[1].impulse.x > 200.0,
+            "reload shockwave should knock nearby enemy away, got {}",
+            state.actors[1].impulse.x
+        );
+        assert!(
+            state.actors[0].impulse.x.abs() < 1e-3,
+            "martyrdom shockwave must not knock back owner"
+        );
+    }
+
+    // Push actor 1 out of bounds with last_hit credited to actor 0 -> bounty-rampage activates frenzy
+    {
+        let sim = room.simulation.as_mut().unwrap();
+        sim.state.actors[0].weapon.ammo = Some(1);
+        let bombs_before = sim.state.actors[0].bombs_remaining;
+        sim.state.actors[1].last_hit = Some(gunbrawl_core::types::LastHit {
+            by: 0,
+            at: sim.state.elapsed,
+        });
+        sim.state.actors[1].position.y = sim.state.config.map.bounds.bottom + 80.0;
+        // Also move actor 0 near map left edge so clutch-anchor activates
+        sim.state.actors[0].position.x = 180.0;
+        advance(&mut room, 2);
+        let snap = snapshot(&room);
+        let state = &room.simulation.as_ref().unwrap().state;
+        assert_eq!(state.actors[0].bombs_remaining, bombs_before + 1);
+        assert!(state.actors[0].hex_state.frenzy_remaining > 5.5);
+        assert!(state.actors[0].hex_state.clutch_active);
+        assert_ne!(snap.actors[0].flags & 16, 0, "frenzy flag should be set");
+        assert_ne!(snap.actors[0].flags & 32, 0, "clutch flag should be set");
+        assert!(snap.actors[0].frenzy_tenths >= 55);
+    }
 }

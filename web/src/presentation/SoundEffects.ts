@@ -56,6 +56,16 @@ export class SoundEffects {
     if (event.type === 'explosion') this.tone(90, 35, 0.3, 'sawtooth', 0.25);
     if (event.type === 'drop-landed') this.tone(520, 380, 0.09, 'sine', 0.08);
     if (event.type === 'pickup') this.tone(520, 880, 0.14, 'sine', 0.16);
+    if (event.type === 'hex') {
+      if (event.hexId === 'arsenal-drop' && event.count && event.count % 3 === 0) {
+        this.tone(440, 587, 0.12, 'triangle', 0.2, 0);
+        this.tone(587, 784, 0.14, 'triangle', 0.22, 0.08);
+        this.tone(784, 1046, 0.22, 'sine', 0.24, 0.17);
+      } else {
+        this.tone(390, 740, 0.15, 'sine', 0.17);
+        this.tone(585, 920, 0.12, 'triangle', 0.11, 0.06);
+      }
+    }
     if (event.type === 'ringout') this.tone(220, 50, 0.32, 'sawtooth', 0.15);
     if (event.type === 'finished') this.tone(330, 660, 0.35, 'sine', 0.25);
   }

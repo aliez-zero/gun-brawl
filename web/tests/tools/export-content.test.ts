@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DROP_POOL, STANDARD_DROP_POOL } from '../../src/content/drops';
 import { CAMPAIGN_LEVELS } from '../../src/content/campaign';
+import { HEX_CATALOG } from '../../src/content/hexes';
 import { ARENAS } from '../../src/content/maps';
 import { WEAPONS, WEAPON_MODELS, weaponMuzzle } from '../../src/content/weapons';
 import type { WeaponDefinition } from '../../src/game/core/types';
@@ -33,9 +34,11 @@ describe.skipIf(!enabled)('content export', () => {
     write('maps.json', maps);
     write('weapons.json', weapons);
     write('drops.json', { default: DEFAULT_DROP_POOL, standard: STANDARD_DROP_POOL });
+    write('hexes.json', HEX_CATALOG.map((hex) => ({ id: hex.id, name: hex.name, tier: hex.tier })));
 
     expect(maps).toHaveLength(4);
     expect(weapons.length).toBeGreaterThan(20);
+    expect(HEX_CATALOG).toHaveLength(12);
     expect(new Set(weapons.map((weapon) => weapon.id)).size).toBe(weapons.length);
   });
 });

@@ -2,6 +2,7 @@
 
 use crate::combat::{apply_explosion_hits, resolve_explosion};
 use crate::constants::{bomb_chain_multiplier, BOMB};
+use crate::hex::{bomb_cooldown_scale, bomb_radius_scale, outgoing_knockback_scale};
 use crate::types::{
     ActorState, ActorStatus, BattleEvent, Bomb, ExplosionRequest, ExplosionSource, InputTable,
     MapDef, MatchState, Platform, Vec2,
@@ -49,7 +50,7 @@ fn throw_bomb(
         y: actor.position.y - BOMB.throw_offset_y,
     };
     actor.bombs_remaining -= 1;
-    actor.bomb_cooldown = BOMB.cooldown;
+    actor.bomb_cooldown = BOMB.cooldown * bomb_cooldown_scale(actor);
     actor.protection_remaining = 0.0;
     let airborne = actor.grounded_on.is_none();
     let (vx, vy) = if airborne {
@@ -144,7 +145,7 @@ fn explode_bomb(
     bomb: &Bomb,
     events: &mut Vec<BattleEvent>,
 ) {
-    let step = if let Some(owner) = actors
+    let (step, hex_radius_scale, hex_power_scale) = if let Some(owner) = actors
         .iter_mut()
         .find(|actor| actor.config.id == bomb.owner)
     {
@@ -158,12 +159,18 @@ fn explode_bomb(
         };
         owner.bomb_chain = next_chain;
         owner.last_bomb_explosion_at = Some(elapsed);
-        next_chain - 1
+        (
+            next_chain - 1,
+            bomb_radius_scale(owner),
+            outgoing_knockback_scale(owner, false),
+        )
     } else {
-        0
+        (0, 1.0, 1.0)
     };
-    let radius_multiplier = bomb_chain_multiplier(step, BOMB.chain_radius_step, BOMB.chain_decay);
-    let power_multiplier = bomb_chain_multiplier(step, BOMB.chain_power_step, BOMB.chain_decay);
+    let radius_multiplier =
+        bomb_chain_multiplier(step, BOMB.chain_radius_step, BOMB.chain_decay) * hex_radius_scale;
+    let power_multiplier =
+        bomb_chain_multiplier(step, BOMB.chain_power_step, BOMB.chain_decay) * hex_power_scale;
     let radius = BOMB.radius * radius_multiplier;
     let request = ExplosionRequest {
         owner: bomb.owner,
@@ -301,6 +308,7 @@ mod tests {
                     color: 0xffffff,
                     control: Control::Human(1),
                     sidearm: None,
+                    hexes: Vec::new(),
                 },
                 ActorConfig {
                     id: 1,
@@ -308,6 +316,7 @@ mod tests {
                     color: 0xffffff,
                     control: Control::Human(2),
                     sidearm: None,
+                    hexes: Vec::new(),
                 },
             ],
             stocks: 3,

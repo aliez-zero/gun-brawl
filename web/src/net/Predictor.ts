@@ -23,6 +23,8 @@ export interface PredictedPose {
 interface AuthoritativePose extends Omit<PredictedPose, 'dropRemaining' | 'airdropping'> {
   weapon: number;
   airdropping: number;
+  hexMask?: number;
+  frenzyTenths?: number;
   groundedPlatform: number;
   dropPlatform: number;
   dropTimer: number;
@@ -53,6 +55,7 @@ interface Exports {
   gb_set_impulse(handle: number, x: number, y: number): void;
   gb_set_weapon?(handle: number, weapon: number): void;
   gb_set_airdropping?(handle: number, airdropping: number): void;
+  gb_set_hex_state?(handle: number, hexMask: number, frenzyTenths: number): void;
   gb_set_movement_state(handle: number, ground: number, drop: number, dropTimer: number, coyoteTimer: number, jumpTimer: number): void;
   gb_free_solo(handle: number): void;
 }
@@ -67,7 +70,7 @@ export class Predictor {
     this.posePtr = this.exports.gb_alloc(11 * Float64Array.BYTES_PER_ELEMENT);
   }
 
-  static async load(url = 'predict.wasm?v=9'): Promise<Predictor | null> {
+  static async load(url = 'predict.wasm?v=10'): Promise<Predictor | null> {
     try {
       const response = await fetch(url);
       if (!response.ok) return null;
@@ -144,6 +147,7 @@ export class Predictor {
     this.exports.gb_set_impulse(handle, pose.impulseX, pose.impulseY);
     this.exports.gb_set_weapon?.(handle, pose.weapon);
     this.exports.gb_set_airdropping?.(handle, pose.airdropping);
+    this.exports.gb_set_hex_state?.(handle, pose.hexMask ?? 0, pose.frenzyTenths ?? 0);
     this.exports.gb_set_movement_state(handle, pose.groundedPlatform, pose.dropPlatform,
       pose.dropTimer, pose.coyoteTimer, pose.jumpTimer);
   }

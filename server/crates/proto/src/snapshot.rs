@@ -37,7 +37,7 @@ pub struct ActorSnap {
     pub impulse_x: i32,
     pub impulse_y: i32,
     pub facing: i8,
-    /// bit0 grounded, bit1-2 jumps remaining.
+    /// bit0 grounded, bit1-2 jumps remaining, bit3 airdropping, bit4 hex frenzy, bit5 hex clutch.
     pub flags: u8,
     pub status: u8,
     pub stocks: u8,
@@ -65,6 +65,10 @@ pub struct ActorSnap {
     pub knockouts: u32,
     pub falls: u32,
     pub self_falls: u32,
+    /// High nibble = arsenal grants mod 3 (0..2), low nibble = seconds remaining (0..15).
+    pub arsenal_state: u8,
+    /// Remaining `bounty-rampage` frenzy time in tenths of a second.
+    pub frenzy_tenths: u8,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +120,7 @@ pub const EVENT_PHASE: u8 = 11;
 pub const EVENT_RELOAD: u8 = 12;
 pub const EVENT_BOMB_EMPTY: u8 = 13;
 pub const EVENT_OVERTIME: u8 = 14;
+pub const EVENT_HEX: u8 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EventSnap {

@@ -14,6 +14,21 @@
   transition: width .15s ease;
 }
 
+.match-overlay.has-hexes .training-panel {
+  top: 158px;
+}
+
+.dock-tools .dock-tool-hex {
+  border-color: #9648be;
+  background: #23132d;
+  color: #efb8ff;
+}
+
+.dock-tools .dock-tool-hex:hover {
+  border-color: #e879f9;
+  color: #f9d9ff;
+}
+
 .training-panel.collapsed {
   width: auto;
   padding: 6px 10px;
@@ -619,6 +634,9 @@
   }
   .training-panel {
     top: 132px;
+  }
+  .match-overlay.has-hexes .training-panel {
+    top: 158px;
   }
   .dock-variant small,
   .dock-ultimate-tag small {

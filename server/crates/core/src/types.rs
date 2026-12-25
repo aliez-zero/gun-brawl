@@ -5,6 +5,7 @@
 //! format and the hot loop both want fixed-width ids, and content loading maps
 //! the names once.
 
+use crate::hex::{HexId, HexRuntime};
 use serde::{Deserialize, Serialize};
 
 pub type ActorId = u8;
@@ -92,6 +93,8 @@ pub struct ActorConfig {
     pub control: Control,
     /// Optional carried pistol; defaults to `MatchConfig::pistol` when `None`.
     pub sidearm: Option<WeaponId>,
+    /// Carried Hex Augments (up to 3, max 1 prismatic); empty by default for golden replay parity.
+    pub hexes: Vec<HexId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -354,6 +357,7 @@ pub struct ActorState {
     pub last_bomb_explosion_at: Option<f64>,
     pub last_hit: Option<LastHit>,
     pub stats: Stats,
+    pub hex_state: HexRuntime,
 }
 
 impl ActorState {
@@ -381,6 +385,8 @@ pub struct Projectile {
     pub explosion: Option<ExplosionProfile>,
     pub impulse_cap: Option<f64>,
     pub homing: Option<HomingProfile>,
+    pub empowered: bool,
+    pub grow_longshot: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -414,6 +420,7 @@ pub struct Bomb {
 pub enum ExplosionSource {
     Bomb,
     Rocket,
+    Hex,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -504,6 +511,13 @@ pub enum BattleEvent {
     Respawn {
         actor: ActorId,
         position: Vec2,
+    },
+    HexTrigger {
+        actor: ActorId,
+        hex: HexId,
+        position: Vec2,
+        weapon: Option<WeaponId>,
+        count: u8,
     },
     Phase(MatchPhase),
     Overtime,

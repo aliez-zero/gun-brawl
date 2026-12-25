@@ -14,13 +14,15 @@ import { APPEARANCE_PRESETS, isCharacterStyle, normalizeAppearance, presetAppear
 import { CAMPAIGN_LEVELS, getCampaignLevel } from '../content/campaign';
 import type { CampaignProgress } from '../content/campaign';
 import { getArena, isMapId } from '../content/maps';
+import { getHex, HEX_PRESETS, isHexId, MAX_HEX_SLOTS } from '../content/hexes';
 import { weaponMobility } from '../game/core/types';
-import type { BattleEvent, CharacterAppearance, GameMode, HumanSlot, MatchResult, MatchState, PistolId, WeaponId } from '../game/core/types';
+import type { BattleEvent, CharacterAppearance, GameMode, HexId, HumanSlot, MatchResult, MatchState, PistolId, WeaponId } from '../game/core/types';
 import { isGameMode } from '../storage/SaveStore';
 import type { SaveData } from '../storage/SaveStore';
 import { appearanceEditor, drawAppearancePreviews } from './appearance/AppearanceEditor';
 import { stopAppearancePreview } from './appearance/AppearanceMotionPreview';
 import { drawSidearmPreviews, sidearmPicker } from './loadout/SidearmPicker';
+import { hexPicker, toggleHexInLoadout } from './loadout/HexPicker';
 import { drawMapPreviews, mapPicker } from './maps/MapPicker';
 import type { DeepSeekInfo, DeepSeekStatus } from '../adapters/ai/DeepSeekClient';
 import { deepSeekSetup } from './DeepSeekSetup';
@@ -46,10 +48,12 @@ export interface UIActions {
   help: () => void;
   appearance: () => void;
   sidearms: () => void;
+  hexes: () => void;
   maps: () => void;
   close: () => void;
   setAppearance: (slot: HumanSlot, look: CharacterAppearance) => void;
   setSidearm: (slot: HumanSlot, id: PistolId) => void;
+  setHexes: (slot: HumanSlot, hexes: HexId[]) => void;
   setMap: (id: string) => void;
   setVolume: (volume: number) => void;
   setMusic: (settings: Partial<MusicSettings>) => void;
@@ -91,6 +95,7 @@ export class GameUI {
   private ready = false;
   private editingSlot: HumanSlot = 1;
   private editNextRound = false;
+  private editInTraining = false;
   private readonly mapLabel: HTMLElement;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private pendingBinding: { slot: HumanSlot; action: ControlAction } | null = null;
@@ -109,9 +114,10 @@ export class GameUI {
           <nav aria-label="游戏导航">
             <span class="build-tag"><i></i> READY TO RUMBLE</span>
             <button type="button" class="text-button music-toggle" data-action="toggleMusic" aria-pressed="${save.settings.music.enabled}" aria-label="${save.settings.music.enabled ? '关闭' : '开启'}背景音乐"><span class="music-icon" aria-hidden="true">♫</span><span class="music-toggle-label">音乐</span></button>
-            <button class="text-button" data-action="appearance">角色外观 <span aria-hidden="true">✦</span></button>
-            <button class="text-button" data-action="sidearms">随身手枪 <span aria-hidden="true">⌖</span></button>
-            <button class="text-button" data-action="help">操作说明 <span aria-hidden="true">↗</span></button>
+            <button type="button" class="text-button" data-action="appearance">角色外观 <span aria-hidden="true">✦</span></button>
+            <button type="button" class="text-button" data-action="sidearms">随身手枪 <span aria-hidden="true">⌖</span></button>
+            <button type="button" class="text-button" data-action="hexes">海克斯 <span aria-hidden="true">⬡</span></button>
+            <button type="button" class="text-button" data-action="help">操作说明 <span aria-hidden="true">↗</span></button>
             <button class="text-button" data-action="settings">设置 <span aria-hidden="true">⚙</span></button>
           </nav>
         </header>
@@ -296,6 +302,31 @@ export class GameUI {
         this.overlay.querySelector<HTMLButtonElement>(`[data-action="select-sidearm"][data-sidearm="${button.dataset.sidearm}"]`)?.focus({ preventScroll: true });
         return;
       }
+      if (action === 'hex-slot') {
+        if (button.dataset.slot === '1' || button.dataset.slot === '2') this.editingSlot = Number(button.dataset.slot) as HumanSlot;
+        this.showHexes(this.editNextRound, this.editInTraining);
+        return;
+      }
+      if (action === 'toggle-hex' && isHexId(button.dataset.hex)) {
+        const next = toggleHexInLoadout(this.save.hexes[this.editingSlot], button.dataset.hex);
+        this.actions.setHexes(this.editingSlot, next);
+        this.showHexes(this.editNextRound, this.editInTraining);
+        this.overlay.querySelector<HTMLButtonElement>(`.hex-card[data-hex="${button.dataset.hex}"]`)?.focus({ preventScroll: true });
+        return;
+      }
+      if (action === 'apply-hex-preset') {
+        const preset = HEX_PRESETS.find((entry) => entry.id === button.dataset.preset);
+        if (preset) {
+          this.actions.setHexes(this.editingSlot, [...preset.hexes]);
+          this.showHexes(this.editNextRound, this.editInTraining);
+        }
+        return;
+      }
+      if (action === 'clear-hexes') {
+        this.actions.setHexes(this.editingSlot, []);
+        this.showHexes(this.editNextRound, this.editInTraining);
+        return;
+      }
       if (action === 'look-preset' && isCharacterStyle(button.dataset.value)) {
         this.actions.setAppearance(this.editingSlot, presetAppearance(button.dataset.value));
         this.refreshAppearance(button); return;
@@ -410,6 +441,12 @@ export class GameUI {
     const map = getArena(this.save.selectedMapId);
     const look = APPEARANCE_PRESETS.find((entry) => entry.id === this.save.appearances[1].style)!;
     const sidearm = getWeapon(this.save.sidearms[1]);
+    const equippedHexes = this.save.hexes[1];
+    const hexSummary = equippedHexes.length === 0
+      ? `未装备 (0/${MAX_HEX_SLOTS})`
+      : equippedHexes.length === 1
+        ? `${getHex(equippedHexes[0]!).name} (1/${MAX_HEX_SLOTS})`
+        : `${getHex(equippedHexes[0]!).name} 等 ${equippedHexes.length}/${MAX_HEX_SLOTS}`;
     this.mapLabel.textContent = map.name + ' / ' + map.subtitle;
     const descriptions: Record<GameMode, string> = {
       'duel-ai': '和 AI 过过招，练一手漂亮的击退。',
@@ -427,7 +464,7 @@ export class GameUI {
           ${(['duel-ai', 'local-duel', 'campaign', 'training', 'custom'] as const).map((mode, index) => `<button class="mode-option ${this.selected === mode ? 'selected' : ''}" data-action="mode" data-mode="${mode}" aria-pressed="${this.selected === mode}"><small>0${index + 1}</small><span>${MODE_LABELS[mode]}</span><i>${mode === 'duel-ai' ? '◈' : mode === 'local-duel' ? '▦' : mode === 'campaign' ? '♛' : mode === 'training' ? '◎' : '⚙'}</i></button>`).join('')}
         </div>
         <p class="mode-description">${descriptions[this.selected]}</p>
-        <div class="loadout-actions"><button data-action="appearance"><span>✦ 角色外观</span><small>${look.name} ↗</small></button><button data-action="sidearms"><span>⌖ 随身手枪</span><small>${escapeLabel(sidearm.name)} ↗</small></button><button data-action="maps"><span>▧ 更换地图</span><small>${map.name} ↗</small></button></div>
+        <div class="loadout-actions"><button data-action="appearance"><span>✦ 角色外观</span><small>${look.name} ↗</small></button><button data-action="sidearms"><span>⌖ 随身手枪</span><small>${escapeLabel(sidearm.name)} ↗</small></button><button class="loadout-hex-btn" data-action="hexes"><span>⬡ 海克斯强化</span><small>${escapeLabel(hexSummary)} ↗</small></button><button data-action="maps"><span>▧ 更换地图</span><small>${map.name} ↗</small></button></div>
         <div class="menu-tools"><button class="encyclopedia-entry" data-action="encyclopedia"><span>▤ 武器图鉴</span><small>21 把武器 / 直接试枪 ↗</small></button><button class="encyclopedia-entry online-entry" data-action="online"><span>◉ 联机对战</span><small>创建房间 / 房间码加入 ↗</small></button><button class="encyclopedia-entry deepseek-entry" data-action="deepseek" ${this.ready ? '' : 'disabled'}><span>◈ DeepSeek 对战</span><small>外部 AI 直接操作 ↗</small></button></div>
         <button class="start-button" data-action="start" ${this.ready ? '' : 'disabled'}><span>${!this.ready ? '正在准备战场' : this.selected === 'custom' ? '配置对局' : this.selected === 'campaign' ? '选择关卡' : '进入战场'}</span><span>↗</span></button>
         <div class="match-rules"><span>${this.selected === 'training' ? '无限练习' : this.selected === 'custom' ? '2—4 人自由配置' : this.selected === 'campaign' ? '六关战役' : '每人 3 条命'}</span><i></i><span>${this.selected === 'training' ? '随时重新开始' : this.selected === 'custom' ? '可关闭特殊投放' : this.selected === 'campaign' ? '胜利解锁下一关' : '最后存活者获胜'}</span></div>
@@ -497,7 +534,7 @@ export class GameUI {
   }
 
   showPause(): void {
-    this.dialog('TIME OUT', '喘口气，再上场。', '<p class="dialog-copy">战场已经暂停，返回后会有 3 秒准备时间。</p><button class="start-button" data-action="resume"><span>继续对战</span><span>↗</span></button><div class="dialog-actions"><button data-action="restart">重新开始</button><button data-action="appearance">角色外观</button><button data-action="sidearms">随身手枪</button><button data-action="maps">更换地图</button><button data-action="settings">设置</button><button data-action="menu">返回主菜单</button></div>');
+    this.dialog('TIME OUT', '喘口气，再上场。', '<p class="dialog-copy">战场已经暂停，返回后会有 3 秒准备时间。</p><button class="start-button" data-action="resume"><span>继续对战</span><span>↗</span></button><div class="dialog-actions"><button data-action="restart">重新开始</button><button data-action="appearance">角色外观</button><button data-action="sidearms">随身手枪</button><button data-action="hexes">海克斯强化</button><button data-action="maps">更换地图</button><button data-action="settings">设置</button><button data-action="menu">返回主菜单</button></div>');
   }
 
   showSidearms(nextRound = false): void {
@@ -505,6 +542,13 @@ export class GameUI {
     const selected = this.save.sidearms[this.editingSlot];
     this.dialog('SIDEARM LOADOUT', '选择你的随身手枪。', sidearmPicker(this.editingSlot, selected, nextRound), 'sidearm-panel');
     drawSidearmPreviews(this.overlay);
+  }
+
+  showHexes(nextRound = false, inTraining = false): void {
+    this.editNextRound = nextRound;
+    this.editInTraining = inTraining;
+    const selected = this.save.hexes[this.editingSlot];
+    this.dialog('HEX AUGMENTS', '武装你的海克斯流派。', hexPicker(this.editingSlot, selected, nextRound, inTraining), 'hex-panel');
   }
 
   showAppearance(nextRound = false): void {

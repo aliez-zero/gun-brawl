@@ -8,7 +8,7 @@ export interface PrivateMatch {
   duration: number;
   dropMode: number;
   seed: number;
-  actors: { name: string; kind: number; difficulty: number; sidearm: string }[];
+  actors: { name: string; kind: number; difficulty: number; sidearm: string; hexes: string[] }[];
   trainingCompleted: number;
   campaignLevel?: string;
 }
@@ -18,7 +18,8 @@ export type PrivateAction =
   | { type: 'setDummy'; moving: boolean }
   | { type: 'selectWeapon'; weapon: string }
   | { type: 'external'; actor: number; epoch: number; sequence: number; observationTick: number; hold: number; input: InputFrame; intent: number }
-  | { type: 'trainingRange'; command: number; value: number };
+  | { type: 'trainingRange'; command: number; value: number }
+  | { type: 'setTrainingHexes'; hexes: string[] };
 
 export function writePrivateMatch(writer: Writer, match: PrivateMatch): void {
   writer.str(match.mode);
@@ -33,6 +34,8 @@ export function writePrivateMatch(writer: Writer, match: PrivateMatch): void {
     writer.u8(actor.kind);
     writer.u8(actor.difficulty);
     writer.str(actor.sidearm);
+    writer.varint(actor.hexes.length);
+    for (const hex of actor.hexes) writer.str(hex);
   }
   writer.u8(match.trainingCompleted);
   writer.bool(match.campaignLevel !== undefined);
@@ -60,6 +63,11 @@ export function writePrivateAction(writer: Writer, action: PrivateAction, writeI
       writer.varint(6);
       writer.u8(action.command);
       writer.u8(action.value);
+      break;
+    case 'setTrainingHexes':
+      writer.varint(7);
+      writer.varint(action.hexes.length);
+      for (const hex of action.hexes) writer.str(hex);
       break;
   }
 }

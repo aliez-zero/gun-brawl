@@ -52,6 +52,17 @@ impl Lcg {
             .wrapping_add(1_013_904_223);
         self.state as f64 / 4_294_967_296.0
     }
+
+    pub fn below(&mut self, bound: usize) -> usize {
+        if bound == 0 {
+            return 0;
+        }
+        ((self.next_f64() * bound as f64) as usize).min(bound - 1)
+    }
+
+    pub fn state(&self) -> u32 {
+        self.state
+    }
 }
 
 #[cfg(test)]

@@ -12,7 +12,7 @@ interface Burst {
   y: number;
   radius: number;
   age: number;
-  source: 'bomb' | 'rocket';
+  source: 'bomb' | 'rocket' | 'hex';
   seed: number;
 }
 
@@ -238,23 +238,24 @@ export class FieldLayer {
       const outerR = burst.radius * (0.28 + 0.72 * easeOut);
 
       // 1. Expanding fiery core & white flash in the first 35% of the blast
+      const hexBlast = burst.source === 'hex';
       if (t < 0.45) {
         const coreT = t / 0.45;
-        this.fxGraphics.fillStyle(0xff7722, 0.34 * (1 - coreT));
+        this.fxGraphics.fillStyle(hexBlast ? 0xc84bff : 0xff7722, 0.34 * (1 - coreT));
         this.fxGraphics.fillCircle(burst.x, burst.y, burst.radius * (0.24 + 0.56 * coreT));
-        this.fxGraphics.fillStyle(0xfff5d6, 0.65 * (1 - coreT) * (1 - coreT));
+        this.fxGraphics.fillStyle(hexBlast ? 0xfce7ff : 0xfff5d6, 0.65 * (1 - coreT) * (1 - coreT));
         this.fxGraphics.fillCircle(burst.x, burst.y, burst.radius * (0.16 + 0.28 * coreT));
       }
 
       // 2. Primary crisp pressure shockwave ring matching true explosion radius
       const hellfireBlast = burst.source === 'rocket' && burst.radius >= 250;
-      const waveColor = burst.source === 'bomb' ? 0xffb347 : hellfireBlast ? 0xff2b1f : 0xff7840;
-      this.fxGraphics.lineStyle((hellfireBlast ? 7 : 5.5) * (1 - t) + 1.2, waveColor, 0.94 * (1 - t));
+      const waveColor = hexBlast ? 0xe879f9 : burst.source === 'bomb' ? 0xffb347 : hellfireBlast ? 0xff2b1f : 0xff7840;
+      this.fxGraphics.lineStyle((hellfireBlast || hexBlast ? 7 : 5.5) * (1 - t) + 1.2, waveColor, 0.94 * (1 - t));
       this.fxGraphics.strokeCircle(burst.x, burst.y, outerR);
-      this.fxGraphics.lineStyle(2.4 * (1 - t) + 0.6, hellfireBlast ? 0xffa64d : 0xfff0b3, 0.8 * (1 - t));
+      this.fxGraphics.lineStyle(2.4 * (1 - t) + 0.6, hexBlast ? 0xfde2ff : hellfireBlast ? 0xffa64d : 0xfff0b3, 0.8 * (1 - t));
       this.fxGraphics.strokeCircle(burst.x, burst.y, outerR * 0.76);
-      if (hellfireBlast) {
-        this.fxGraphics.lineStyle(2.5 * (1 - t), 0xc824ff, 0.55 * (1 - t));
+      if (hellfireBlast || hexBlast) {
+        this.fxGraphics.lineStyle(2.5 * (1 - t), hexBlast ? 0x67e8f9 : 0xc824ff, 0.58 * (1 - t));
         this.fxGraphics.strokeCircle(burst.x, burst.y, outerR * 0.52);
       }
 

@@ -1,8 +1,9 @@
 import type {
-  ActorConfig, CharacterAppearance, Difficulty, DropMode, GameMode, HumanSlot, MatchConfig, PistolId, TrainingTaskId,
+  ActorConfig, CharacterAppearance, Difficulty, DropMode, GameMode, HexId, HumanSlot, MatchConfig, PistolId, TrainingTaskId,
 } from '../game/core/types';
 import { ARENAS, getArena, isMapId, TRAINING_ARENA } from './maps';
 import { presetAppearance } from './appearances';
+import { normalizeHexLoadout } from './hexes';
 import { BASIC_PISTOL, normalizePistolId } from './weapons';
 
 export const MODE_LABELS: Record<GameMode, string> = {
@@ -17,6 +18,7 @@ export interface MatchSelections {
   mapId?: string;
   appearances?: Record<HumanSlot, CharacterAppearance>;
   sidearms?: Record<HumanSlot, PistolId>;
+  hexes?: Record<HumanSlot, HexId[]>;
   matchId?: string;
   trainingCompleted?: readonly TrainingTaskId[];
 }
@@ -156,6 +158,7 @@ export function createCustomMatchConfig(
         color: inputSlot === 1 ? 0xc4f56b : 0x72d5e5,
         appearance: { ...(selections.appearances?.[inputSlot] ?? presetAppearance(inputSlot === 1 ? 'cowboy' : 'ronin')) },
         sidearm: normalizePistolId(selections.sidearms?.[inputSlot]),
+        hexes: normalizeHexLoadout(selections.hexes?.[inputSlot]),
       };
     }
     const index = botIndex++;
@@ -194,10 +197,14 @@ export function createMatchConfig(mode: GameMode, seed: number, selections: Matc
   const map = mode === 'training' ? TRAINING_ARENA : selections.mapId ? getArena(selections.mapId) : TRAINING_ARENA;
   first.appearance = { ...(selections.appearances?.[1] ?? presetAppearance('cowboy')) };
   first.sidearm = normalizePistolId(selections.sidearms?.[1]);
+  first.hexes = normalizeHexLoadout(selections.hexes?.[1]);
   second.appearance = { ...(mode === 'local-duel'
     ? selections.appearances?.[2] ?? presetAppearance('ronin')
     : presetAppearance(map.theme === 'starship' ? 'astronaut' : map.theme === 'city' ? 'operative' : 'knight')) };
-  if (mode === 'local-duel') second.sidearm = normalizePistolId(selections.sidearms?.[2]);
+  if (mode === 'local-duel') {
+    second.sidearm = normalizePistolId(selections.sidearms?.[2]);
+    second.hexes = normalizeHexLoadout(selections.hexes?.[2]);
+  }
   return {
     mode, map, actors: [first, second], startingWeapon: BASIC_PISTOL,
     stocks: 3, duration: 180, countdown: 3, seed,

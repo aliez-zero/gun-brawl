@@ -1,6 +1,7 @@
 //! Actor construction, airdrop spawn selection and respawn in the authoritative simulation.
 
 use crate::constants::{AIRDROP, BOMB, PROTECTION_TIME};
+use crate::hex::{HexId, HexRuntime};
 use crate::random::Random;
 use crate::types::{
     ActorConfig, ActorId, ActorState, ActorStatus, MapDef, MatchState, Stats, Vec2, WeaponDef,
@@ -23,6 +24,17 @@ pub fn create_actor(
     starting: WeaponId,
     starting_definition: &WeaponDef,
 ) -> ActorState {
+    let max_jumps = if config.hexes.contains(&HexId::TripleJump) {
+        3
+    } else {
+        2
+    };
+    let bombs = BOMB.per_life
+        + if config.hexes.contains(&HexId::BombBelt) {
+            3
+        } else {
+            0
+        };
     ActorState {
         config,
         position: spawn,
@@ -33,7 +45,7 @@ pub fn create_actor(
         facing: if spawn.x < center_x { 1 } else { -1 },
         grounded_on: None,
         airdropping: false,
-        jumps_remaining: 2,
+        jumps_remaining: max_jumps,
         coyote_remaining: 0.0,
         jump_buffer: 0.0,
         drop_platform: None,
@@ -46,12 +58,13 @@ pub fn create_actor(
         reload_remaining: 0.0,
         spin_up_elapsed: 0.0,
         weapon: create_weapon_instance(starting, starting_definition),
-        bombs_remaining: BOMB.per_life,
+        bombs_remaining: bombs,
         bomb_cooldown: 0.0,
         bomb_chain: 0,
         last_bomb_explosion_at: None,
         last_hit: None,
         stats: Stats::default(),
+        hex_state: HexRuntime::default(),
     }
 }
 
@@ -162,10 +175,14 @@ pub fn respawn_actor(state: &mut MatchState, index: usize) {
     let config = state.actors[index].config.clone();
     let stocks = state.actors[index].stocks;
     let stats = state.actors[index].stats;
+    let mut hex_state = state.actors[index].hex_state;
+    hex_state.frenzy_remaining = 0.0;
+    hex_state.clutch_active = false;
     let mut fresh = create_actor(config, spawn, stocks, center_x, starting, &definition);
     fresh.airdropping = true;
     fresh.protection_remaining = 0.0;
     fresh.stats = stats;
+    fresh.hex_state = hex_state;
     state.actors[index] = fresh;
 }
 

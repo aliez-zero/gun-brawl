@@ -8,6 +8,11 @@ use crate::constants::{
     ACTOR_HEIGHT, ACTOR_WIDTH, MOVEMENT, MUZZLE_SWEEP_INSET, ROCKET_SELF_IMPULSE_SCALE,
     SNIPER_HITBOX_MIN_SPEED, SNIPER_HITBOX_VERTICAL_PAD,
 };
+use crate::hex::{
+    fire_interval_scale, has_hex, incoming_knockback_scale, is_final_mag_round, longshot_scale,
+    on_reload_complete, outgoing_knockback_scale, projectile_speed_scale, recoil_scale,
+    reload_time_scale, HexId,
+};
 use crate::math::{
     actor_rect, add_impulse, atan2, clamp, cos, hypot, segment_point_closest, segment_rect, sin,
 };
@@ -54,7 +59,7 @@ pub fn start_reload(actor: &mut ActorState, definition: &WeaponDef) -> bool {
         return false;
     }
     actor.spin_up_elapsed = 0.0;
-    let time = definition.reload_time.unwrap_or(1.5);
+    let time = definition.reload_time.unwrap_or(1.5) * reload_time_scale(actor);
     actor.reload_remaining = time.max(0.0);
     if actor.reload_remaining <= 1e-8 {
         finish_reload(actor, definition);
@@ -62,6 +67,7 @@ pub fn start_reload(actor: &mut ActorState, definition: &WeaponDef) -> bool {
     true
 }
 
+/// Advances reload timer and returns `true` on the exact frame a reload completes.
 pub fn tick_reload(actor: &mut ActorState, definition: &WeaponDef, dt: f64) -> bool {
     if actor.reload_remaining <= 1e-8 {
         return false;
@@ -69,8 +75,9 @@ pub fn tick_reload(actor: &mut ActorState, definition: &WeaponDef, dt: f64) -> b
     actor.reload_remaining = (actor.reload_remaining - dt).max(0.0);
     if actor.reload_remaining <= 1e-8 {
         finish_reload(actor, definition);
+        return true;
     }
-    actor.reload_remaining > 1e-8
+    false
 }
 
 pub fn equip_weapon(actor: &mut ActorState, weapon: WeaponId, definition: &WeaponDef) {
@@ -135,11 +142,16 @@ pub fn resolve_explosion(
             (distance / request.radius).min(1.0)
         };
         let is_owner = actor.config.id == request.owner;
+        if request.source == ExplosionSource::Hex && is_owner {
+            continue;
+        }
         let mut magnitude =
             request.center_impulse + (request.edge_impulse - request.center_impulse) * t;
         if request.source == ExplosionSource::Rocket && is_owner {
             magnitude *= ROCKET_SELF_IMPULSE_SCALE;
         }
+        magnitude *=
+            incoming_knockback_scale(actor, request.source == ExplosionSource::Bomb && is_owner);
         let mut direction = if distance <= 1e-8 {
             Vec2 { x: 0.0, y: -1.0 }
         } else {
@@ -258,6 +270,7 @@ pub fn update_combat(
     let weapons = &config.weapons;
     let default_pistol = config.pistol;
 
+    let mut completed_reloads: Vec<usize> = Vec::new();
     for (index, actor) in actors.iter_mut().enumerate() {
         actor.fire_cooldown = (actor.fire_cooldown - dt).max(0.0);
         if actor.status != ActorStatus::Alive {
@@ -267,7 +280,9 @@ pub fn update_combat(
         let sidearm = actor.config.sidearm.unwrap_or(default_pistol);
         let sidearm_interval = weapons[sidearm as usize].interval;
         let definition = &weapons[actor.weapon.weapon as usize];
-        tick_reload(actor, definition, dt);
+        if tick_reload(actor, definition, dt) {
+            completed_reloads.push(index);
+        }
         let Some(input) = inputs.get(index).copied().flatten() else {
             actor.spin_up_elapsed = 0.0;
             continue;
@@ -317,8 +332,32 @@ pub fn update_combat(
                 weapon.spin_up_interval.unwrap_or(weapon.interval)
             }
             _ => weapon.interval,
-        };
+        } * fire_interval_scale(actor);
         actor.fire_cooldown = cadence;
+        let final_round = is_final_mag_round(ammo, weapon.max_ammo);
+        let empowered = final_round && has_hex(actor, HexId::LastMagSurge);
+        let grow_longshot = has_hex(actor, HexId::LongshotGrow);
+        let speed_mult = projectile_speed_scale(actor);
+        let kb_mult = outgoing_knockback_scale(actor, final_round);
+        let recoil_mult = recoil_scale(actor);
+        let scaled_explosion = weapon.explosion.map(|profile| {
+            if (kb_mult - 1.0).abs() <= 1e-9 {
+                profile
+            } else {
+                ExplosionProfile {
+                    center_impulse: profile.center_impulse * kb_mult,
+                    edge_impulse: profile.edge_impulse * kb_mult,
+                    ..profile
+                }
+            }
+        });
+        let scaled_cap = weapon.impulse_cap.map(|cap| {
+            if (kb_mult - 1.0).abs() <= 1e-9 {
+                cap
+            } else {
+                cap * kb_mult.max(1.0)
+            }
+        });
         let muzzle = weapon.muzzle;
         let position = Vec2 {
             x: actor.position.x + actor.facing as f64 * muzzle.x,
@@ -336,6 +375,8 @@ pub fn update_combat(
                 ((pellet as f64 / (pellets - 1) as f64) * 2.0 - 1.0) * weapon.spread_radians
             };
             let direction = actor.facing as f64;
+            let projectile_speed = weapon.projectile_speed * speed_mult;
+            let knockback = weapon.knockback * kb_mult;
             projectiles.push(Projectile {
                 id: *next_projectile,
                 owner: actor.config.id,
@@ -346,26 +387,28 @@ pub fn update_combat(
                 sweep_from: Some(sweep_origin),
                 direction: actor.facing,
                 velocity: Vec2 {
-                    x: cos(spread) * weapon.projectile_speed * direction,
-                    y: sin(spread) * weapon.projectile_speed,
+                    x: cos(spread) * projectile_speed * direction,
+                    y: sin(spread) * projectile_speed,
                 },
                 impulse: Vec2 {
-                    x: direction * weapon.knockback,
-                    y: -weapon.knockback * 0.2,
+                    x: direction * knockback,
+                    y: -knockback * 0.2,
                 },
                 distance_remaining: weapon.range,
                 max_range: weapon.range,
                 range_falloff_min: weapon.range_falloff_min,
-                explosion: weapon.explosion,
-                impulse_cap: weapon.impulse_cap,
+                explosion: scaled_explosion,
+                impulse_cap: scaled_cap,
                 homing: weapon.homing,
+                empowered,
+                grow_longshot,
             });
             *next_projectile += 1;
         }
         add_impulse(
             actor,
-            -(actor.facing as f64) * weapon.recoil,
-            -(weapon.recoil_y.unwrap_or(0.0)),
+            -(actor.facing as f64) * weapon.recoil * recoil_mult,
+            -(weapon.recoil_y.unwrap_or(0.0) * recoil_mult),
             MOVEMENT.max_impulse,
         );
         events.push(BattleEvent::Shot {
@@ -393,6 +436,10 @@ pub fn update_combat(
                 }
             }
         }
+    }
+
+    for reloaded_index in completed_reloads {
+        on_reload_complete(&config.map, actors, reloaded_index, *elapsed, events);
     }
 
     update_projectiles(config, actors, projectiles, *elapsed, dt, events);
@@ -528,38 +575,52 @@ fn update_projectiles(
                     } else if let Some(index) = target {
                         let target_actor = &mut actors[index];
                         if target_actor.protection_remaining <= 0.0 {
+                            let traveled = if projectile.range_falloff_min.is_some()
+                                || projectile.grow_longshot
+                            {
+                                let hit_x = sweep_from.x + (to.x - sweep_from.x) * closest;
+                                let hit_y = sweep_from.y + (to.y - sweep_from.y) * closest;
+                                let step_traveled = if distance > 1e-8 {
+                                    clamp(
+                                        ((hit_x - projectile.position.x)
+                                            * (to.x - projectile.position.x)
+                                            + (hit_y - projectile.position.y)
+                                                * (to.y - projectile.position.y))
+                                            / distance,
+                                        0.0,
+                                        distance,
+                                    )
+                                } else {
+                                    0.0
+                                };
+                                clamp(
+                                    projectile.max_range - projectile.distance_remaining
+                                        + step_traveled,
+                                    0.0,
+                                    projectile.max_range,
+                                )
+                            } else {
+                                0.0
+                            };
                             let falloff = match projectile.range_falloff_min {
                                 Some(min_scale) if projectile.max_range > 1e-8 => {
-                                    let hit_x = sweep_from.x + (to.x - sweep_from.x) * closest;
-                                    let hit_y = sweep_from.y + (to.y - sweep_from.y) * closest;
-                                    let step_traveled = if distance > 1e-8 {
-                                        clamp(
-                                            ((hit_x - projectile.position.x)
-                                                * (to.x - projectile.position.x)
-                                                + (hit_y - projectile.position.y)
-                                                    * (to.y - projectile.position.y))
-                                                / distance,
-                                            0.0,
-                                            distance,
-                                        )
-                                    } else {
-                                        0.0
-                                    };
-                                    let traveled = clamp(
-                                        projectile.max_range - projectile.distance_remaining
-                                            + step_traveled,
-                                        0.0,
-                                        projectile.max_range,
-                                    );
                                     let frac = clamp(traveled / projectile.max_range, 0.0, 1.0);
                                     1.0 - (1.0 - clamp(min_scale, 0.1, 1.0)) * frac
                                 }
                                 _ => 1.0,
                             };
-                            let ix = projectile.impulse.x * falloff;
-                            let iy = projectile.impulse.y * falloff;
+                            let grow = if projectile.grow_longshot {
+                                longshot_scale(traveled)
+                            } else {
+                                1.0
+                            };
+                            let incoming = incoming_knockback_scale(target_actor, false);
+                            let total_scale = falloff * grow * incoming;
+                            let ix = projectile.impulse.x * total_scale;
+                            let iy = projectile.impulse.y * total_scale;
                             let cap = projectile
                                 .impulse_cap
+                                .map(|base| base * grow.max(1.0) * incoming.max(1.0))
                                 .unwrap_or_else(|| MOVEMENT.max_impulse.max(hypot(ix, iy)));
                             add_impulse(target_actor, ix, iy, cap);
                             target_actor.last_hit = Some(crate::types::LastHit {

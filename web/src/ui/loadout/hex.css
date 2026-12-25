@@ -1,0 +1,319 @@
+.hex-panel {
+  width: min(860px, 96%);
+  padding: 22px 24px;
+}
+
+.hex-panel h2 {
+  margin: 8px 0 10px;
+}
+
+.hex-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hex-equipped-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.hex-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  border: 1px dashed #3b4f38;
+  background: #0e1611;
+  color: #7d9277;
+  text-align: left;
+  transition: border-color .15s, background .15s, transform .12s;
+}
+
+.hex-slot.filled {
+  border-style: solid;
+  cursor: pointer;
+}
+
+.hex-slot.filled:hover {
+  transform: translateY(-1px);
+}
+
+.hex-slot.tier-prismatic {
+  border-color: #c964e8;
+  background: linear-gradient(135deg, #271531e6, #142230e6);
+  color: #f6d5ff;
+}
+
+.hex-slot.tier-gold {
+  border-color: #d7a63c;
+  background: linear-gradient(135deg, #2b210fe6, #181a12e6);
+  color: #fde8a6;
+}
+
+.hex-slot.tier-silver {
+  border-color: #7e97a8;
+  background: linear-gradient(135deg, #1a242be6, #121a18e6);
+  color: #dbe9f2;
+}
+
+.hex-slot-tier {
+  font-size: 8px;
+  letter-spacing: 1px;
+  opacity: .85;
+}
+
+.hex-slot strong {
+  font-size: 12px;
+}
+
+.hex-slot small {
+  font-size: 9px;
+  opacity: .78;
+}
+
+.hex-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 7px 9px;
+  border: 1px solid #2b3c2a;
+  border-radius: 5px;
+  background: #111a14;
+}
+
+.hex-presets-label {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #8ba382;
+  margin-right: 4px;
+}
+
+.hex-preset-btn {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 9px;
+  border: 1px solid #354a34;
+  border-radius: 4px;
+  background: #172319;
+  color: #cfe0c2;
+  text-align: left;
+  transition: border-color .14s, background .14s;
+}
+
+.hex-preset-btn strong {
+  font-size: 10px;
+}
+
+.hex-preset-btn small {
+  font-size: 8px;
+  color: #899f81;
+}
+
+.hex-preset-btn:hover,
+.hex-preset-btn.active {
+  border-color: var(--lime);
+  background: #22351f;
+  color: var(--lime);
+}
+
+.hex-catalog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.hex-tier-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #2a3a2a;
+}
+
+.hex-tier-head span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.hex-tier-head small {
+  font-size: 9px;
+  color: #7f9477;
+}
+
+.hex-tier-head.tier-prismatic span { color: #e89aff; }
+.hex-tier-head.tier-gold span { color: #f6c954; }
+.hex-tier-head.tier-silver span { color: #b9d2e2; }
+
+.hex-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.hex-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 11px;
+  border-radius: 5px;
+  border: 1px solid #314433;
+  background: #101914;
+  color: #d6e4cf;
+  text-align: left;
+  transition: border-color .14s, background .14s, box-shadow .14s, transform .12s;
+}
+
+.hex-card:hover {
+  border-color: var(--hex-accent, var(--lime));
+  transform: translateY(-1px);
+}
+
+.hex-card.tier-prismatic { border-color: #5b376e; background: linear-gradient(145deg, #1b1224, #101919); }
+.hex-card.tier-gold { border-color: #624e23; background: linear-gradient(145deg, #1e190f, #101813); }
+.hex-card.tier-silver { border-color: #3a4f5a; background: linear-gradient(145deg, #131c22, #101814); }
+
+.hex-card.active {
+  border-color: var(--hex-accent, var(--lime));
+  box-shadow: inset 3px 0 0 var(--hex-accent, var(--lime)), 0 0 0 1px color-mix(in srgb, var(--hex-accent, #c4f56b) 35%, transparent);
+}
+
+.hex-card-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.hex-svg {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.hex-frame {
+  fill: #0b1114;
+  stroke: var(--hex-accent, #c4f56b);
+  stroke-width: 1.5;
+}
+
+.hex-glyph {
+  fill: none;
+  stroke: var(--hex-accent, #c4f56b);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hex-card-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.hex-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hex-title-line strong {
+  font-size: 12px;
+  color: #eef6e7;
+}
+
+.hex-card-title small {
+  display: block;
+  font-size: 9px;
+  color: #8ea689;
+  margin-top: 1px;
+}
+
+.hex-tier-pill {
+  font-size: 8px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  font-weight: 700;
+}
+
+.hex-tier-pill.tier-prismatic { background: #381847; color: #f0b3ff; border: 1px solid #b558de; }
+.hex-tier-pill.tier-gold { background: #37280d; color: #ffdf84; border: 1px solid #d5a33a; }
+.hex-tier-pill.tier-silver { background: #1d2b35; color: #cbe0ee; border: 1px solid #6e8ca1; }
+
+.hex-pick-state {
+  font-size: 9px;
+  color: #8ea386;
+  white-space: nowrap;
+}
+
+.hex-card.active .hex-pick-state {
+  color: var(--hex-accent, var(--lime));
+  font-weight: 700;
+}
+
+.hex-summary {
+  margin: 0;
+  font-size: 10px;
+  color: #e2eed8;
+  line-height: 1.4;
+}
+
+.hex-detail {
+  margin: 0;
+  font-size: 9px;
+  color: #82967c;
+  line-height: 1.45;
+}
+
+/* HUD 角色卡片内的迷你海克斯徽章条 */
+.actor-hexes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.hud-hex-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  font-size: 8px;
+  line-height: 1.3;
+  letter-spacing: .2px;
+  border: 1px solid #3c5040;
+  background: #141f19;
+  color: #cde0c6;
+}
+
+.hud-hex-chip.tier-prismatic { border-color: #b75fe0; background: #2c1538; color: #f4c8ff; }
+.hud-hex-chip.tier-gold { border-color: #c89835; background: #2d220e; color: #ffe391; }
+.hud-hex-chip.tier-silver { border-color: #6b889c; background: #18252e; color: #cfe2f0; }
+
+.hud-hex-chip.lit {
+  box-shadow: 0 0 8px currentColor;
+  filter: brightness(1.18);
+}
+
+.hud-hex-chip b {
+  font-family: Consolas, monospace;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .hex-equipped-bar,
+  .hex-grid {
+    grid-template-columns: 1fr;
+  }
+}

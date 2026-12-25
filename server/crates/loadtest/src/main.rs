@@ -223,6 +223,8 @@ async fn spawn_room(
             stocks: 3,
             duration: 120,
             drop_mode: 0,
+            sidearm: "pistol".to_string(),
+            hexes: Vec::new(),
         })
         .await
     {
@@ -249,6 +251,8 @@ async fn spawn_room(
                     .send(&C2S::JoinRoom {
                         code: code.clone(),
                         name,
+                        sidearm: "pistol".to_string(),
+                        hexes: Vec::new(),
                     })
                     .await
                     .is_ok()

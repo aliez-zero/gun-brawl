@@ -13,7 +13,7 @@ pub use snapshot::*;
 
 /// Bumped whenever the message layout or its meaning changes. The server
 /// rejects `Hello` with any other value.
-pub const PROTO_VERSION: u16 = 4;
+pub const PROTO_VERSION: u16 = 5;
 
 /// One sampled input frame.
 ///
@@ -91,6 +91,8 @@ pub struct SlotView {
     pub name: String,
     pub ready: bool,
     pub difficulty: u8,
+    pub sidearm: String,
+    pub hexes: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,10 +143,14 @@ pub enum C2S {
         stocks: u8,
         duration: u16,
         drop_mode: u8,
+        sidearm: String,
+        hexes: Vec<String>,
     },
     JoinRoom {
         code: String,
         name: String,
+        sidearm: String,
+        hexes: Vec<String>,
     },
     PickSlot {
         slot: u8,
@@ -297,6 +303,8 @@ mod tests {
             knockouts: 1,
             falls: 0,
             self_falls: 0,
+            arsenal_state: 0,
+            frenzy_tenths: 0,
         };
         Snapshot {
             tick: 12_345,
