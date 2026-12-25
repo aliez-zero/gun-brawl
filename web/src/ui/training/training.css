@@ -2,7 +2,7 @@
 .training-panel {
   position: absolute;
   left: 16px;
-  top: 128px;
+  top: 132px;
   bottom: auto;
   width: min(296px, calc(100% - 32px));
   padding: 9px 11px;
@@ -618,7 +618,7 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .training-panel {
-    top: 96px;
+    top: 132px;
   }
   .dock-variant small,
   .dock-ultimate-tag small {
