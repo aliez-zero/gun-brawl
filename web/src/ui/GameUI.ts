@@ -15,7 +15,7 @@ import { CAMPAIGN_LEVELS, getCampaignLevel } from '../content/campaign';
 import type { CampaignProgress } from '../content/campaign';
 import { getArena, isMapId } from '../content/maps';
 import { weaponMobility } from '../game/core/types';
-import type { CharacterAppearance, GameMode, HumanSlot, MatchResult, MatchState, PistolId, WeaponId } from '../game/core/types';
+import type { BattleEvent, CharacterAppearance, GameMode, HumanSlot, MatchResult, MatchState, PistolId, WeaponId } from '../game/core/types';
 import { isGameMode } from '../storage/SaveStore';
 import type { SaveData } from '../storage/SaveStore';
 import { appearanceEditor, drawAppearancePreviews } from './appearance/AppearanceEditor';
@@ -116,7 +116,7 @@ export class GameUI {
           </nav>
         </header>
         <main>
-          <div class="stage-topline"><span><i></i> 平台乱斗 / 本地同屏</span><span id="current-map-label"></span></div>
+          <div class="stage-topline"><span id="stage-mode-crumb"><i></i> 平台乱斗 / 本地同屏</span><span id="current-map-label"></span></div>
           <section class="arena-shell" aria-label="游戏区域">
             <div id="game-canvas"></div>
             <div id="game-overlay"></div>
@@ -177,7 +177,9 @@ export class GameUI {
       if (action === 'reset-bindings') {
         this.pendingBinding = null;
         this.actions.setBindings(cloneBindings());
-        this.setGuide(this.selected);
+        const crumb = this.root.querySelector<HTMLElement>('#stage-mode-crumb');
+    if (crumb) crumb.innerHTML = '<i></i> 平台乱斗 / 本地同屏';
+    this.setGuide(this.selected);
         this.showSettings();
         return;
       }
@@ -387,6 +389,8 @@ export class GameUI {
     }
     this.actions.setBindings(result.bindings);
     this.pendingBinding = null;
+    const crumb = this.root.querySelector<HTMLElement>('#stage-mode-crumb');
+    if (crumb) crumb.innerHTML = '<i></i> 平台乱斗 / 本地同屏';
     this.setGuide(this.selected);
     this.showSettings();
     const hint = this.overlay.querySelector<HTMLElement>('#binding-status');
@@ -429,6 +433,8 @@ export class GameUI {
         <div class="match-rules"><span>${this.selected === 'training' ? '无限练习' : this.selected === 'custom' ? '2—4 人自由配置' : this.selected === 'campaign' ? '六关战役' : '每人 3 条命'}</span><i></i><span>${this.selected === 'training' ? '随时重新开始' : this.selected === 'custom' ? '可关闭特殊投放' : this.selected === 'campaign' ? '胜利解锁下一关' : '最后存活者获胜'}</span></div>
       </div>
       <div class="arena-caption"><span class="caption-line"></span><small>${map.subtitle}</small><strong>${map.name}</strong><span>挑个新造型，换座新战场。</span></div>`;
+    const crumb = this.root.querySelector<HTMLElement>('#stage-mode-crumb');
+    if (crumb) crumb.innerHTML = '<i></i> 平台乱斗 / 本地同屏';
     this.setGuide(this.selected);
     this.status.innerHTML = '<span class="status-dot"></span> 战场就绪';
   }
@@ -441,11 +447,17 @@ export class GameUI {
     this.hud.render(state, !this.save.trainingIntroSeen, publicRoom);
     const hasSecondKeyboard = !publicRoom && state.actors.some(({ config }) => config.control === 'human' && config.inputSlot === 2);
     this.setGuide(hasSecondKeyboard ? 'local-duel' : state.config.mode);
+    const crumb = this.root.querySelector<HTMLElement>('#stage-mode-crumb');
+    if (crumb) crumb.innerHTML = publicRoom ? '<i></i> 平台乱斗 / 联机对战' : '<i></i> 平台乱斗 / 本地同屏';
     this.mapLabel.textContent = state.config.map.name + ' / ' + state.config.map.subtitle;
-    this.status.innerHTML = `<span class="status-dot"></span> ${matchLabel(state)} <span class="status-divider">/</span> ${escapeLabel(state.config.map.name)}`;
+    this.status.innerHTML = `<span class="status-dot"></span> ${publicRoom ? '联机对战' : matchLabel(state)} <span class="status-divider">/</span> ${escapeLabel(state.config.map.name)}`;
   }
 
   updateHUD(state: Readonly<MatchState>): void { this.hud.update(state); }
+
+  handleMatchEvents(events: readonly BattleEvent[], state: Readonly<MatchState> | null): void {
+    this.hud.handleEvents(events, state);
+  }
 
   showDeepSeekSetup(info: DeepSeekInfo | null, error: string | null = null, starting = false): void {
     this.dialog('DEEPSEEK / DIRECT CONTROL', '挑战 DeepSeek。', deepSeekSetup(info, getArena(this.save.selectedMapId).name, error, starting));
@@ -652,9 +664,10 @@ export class GameUI {
   private setGuide(mode: GameMode): void {
     const p1 = this.save.bindings[1];
     const p2 = this.save.bindings[2];
+    const trainingHint = mode === 'training' ? '<span><kbd>1—9</kbd> 试枪</span>' : '';
     this.footer.innerHTML = mode === 'local-duel'
       ? `<span>P1 <kbd>${escapeLabel(p1.left.label)} ${escapeLabel(p1.right.label)}</kbd> 移动 <kbd>${escapeLabel(p1.jump.label)}</kbd> 跳 <kbd>${escapeLabel(p1.drop.label)}</kbd> 穿台 <kbd>${escapeLabel(p1.shoot.label)}</kbd> 开火 <kbd>${escapeLabel(p1.reload.label)}</kbd> 换弹 <kbd>${escapeLabel(p1.bomb.label)}</kbd> 投弹</span><span>P2 <kbd>${escapeLabel(p2.left.label)} ${escapeLabel(p2.right.label)}</kbd> 移动 <kbd>${escapeLabel(p2.jump.label)}</kbd> 跳 <kbd>${escapeLabel(p2.drop.label)}</kbd> 穿台 <kbd>${escapeLabel(p2.shoot.label)}</kbd> 开火 <kbd>${escapeLabel(p2.reload.label)}</kbd> 换弹 <kbd>${escapeLabel(p2.bomb.label)}</kbd> 投弹</span><span><kbd>Esc</kbd> 暂停</span>`
-      : `<span><kbd>${escapeLabel(p1.left.label)}</kbd> <kbd>${escapeLabel(p1.right.label)}</kbd> 移动</span><span><kbd>${escapeLabel(p1.jump.label)}</kbd> 二段跳</span><span><kbd>${escapeLabel(p1.drop.label)}</kbd> 穿台</span><span><kbd>${escapeLabel(p1.shoot.label)}</kbd> 开火</span><span><kbd>${escapeLabel(p1.reload.label)}</kbd> 换弹</span><span><kbd>${escapeLabel(p1.bomb.label)}</kbd> 投弹</span><span><kbd>1—9</kbd> 试枪</span><span><kbd>Esc</kbd> 暂停</span>`;
+      : `<span><kbd>${escapeLabel(p1.left.label)}</kbd> <kbd>${escapeLabel(p1.right.label)}</kbd> 移动</span><span><kbd>${escapeLabel(p1.jump.label)}</kbd> 二段跳</span><span><kbd>${escapeLabel(p1.drop.label)}</kbd> 穿台</span><span><kbd>${escapeLabel(p1.shoot.label)}</kbd> 开火</span><span><kbd>${escapeLabel(p1.reload.label)}</kbd> 换弹</span><span><kbd>${escapeLabel(p1.bomb.label)}</kbd> 投弹</span>${trainingHint}<span><kbd>Esc</kbd> 暂停</span>`;
   }
 }
 

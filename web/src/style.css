@@ -72,13 +72,17 @@ kbd { display: inline-block; padding: 3px 5px; min-width: 21px; border: 1px soli
 .mobile-note { display: none; color: #b4bfaa; font-size: 12px; padding-top: 20px; }
 .hud-top { display: flex; position: absolute; inset: 20px 22px auto; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .actor-cards { display: flex; gap: 10px; }
-.actor-card { padding: 11px 16px; min-width: 150px; border: 1px solid #4a5c414f; border-radius: 4px; background: #101811dd; transition: opacity .2s; }
+.actor-card { padding: 11px 16px; min-width: 150px; border: 1px solid #4a5c414f; border-radius: 4px; background: #101811dd; transition: opacity .2s, border-color .12s, box-shadow .12s; }
 .actor-cards.many .actor-card { min-width: 118px; padding: 9px 10px; }
 .actor-cards.many .actor-name { font-size: 11px; gap: 5px; }
 .actor-cards.many .weapon-icon { width: 42px; height: 18px; }
 .actor-cards.many .stocks { font-size: 12px; min-height: 18px; }
 .actor-cards.many .actor-card small { font-size: 9px; }
 .actor-card.eliminated { opacity: .4; }
+.actor-card.is-hit { border-color: #ff9c5a; box-shadow: 0 0 0 1px #ff9c5a66, inset 0 0 14px #ff7b3b24; }
+.actor-card.in-danger { border-color: #ff6248; }
+.impulse-meter { height: 3px; margin-top: 6px; border-radius: 2px; background: #1c2820; overflow: hidden; }
+.impulse-meter i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #e7c85b, #ff6448); transition: width .07s linear; }
 .actor-name { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 12px; }
 .actor-name i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; background: var(--player-color); }
 .weapon-icon { width: 54px; height: 22px; margin-left: auto; opacity: .9; }
@@ -206,7 +210,7 @@ kbd { display: inline-block; padding: 3px 5px; min-width: 21px; border: 1px soli
 .help-grid strong { color: var(--lime); font-size: 12px; }
 .help-grid p { color: #91a086; font-size: 11px; }
 .help-note { font-size: 10px; line-height: 1.9; color: #7f9274; }
-.toast { position: absolute; left: 50%; bottom: 35px; transform: translateX(-50%); max-width: 90%; padding: 13px 20px; border: 1px solid #657c4f; background: #192515f5; border-radius: 4px; color: #d1e4bb; font-size: 12px; z-index: 10; text-align: center; }
+.toast { position: absolute; left: 50%; top: 82px; bottom: auto; transform: translateX(-50%); max-width: min(440px, 86%); padding: 8px 16px; border: 1px solid #657c4f; background: #152113e8; border-radius: 4px; color: #d1e4bb; font-size: 11px; z-index: 10; text-align: center; pointer-events: none; }
 @media (min-width: 1500px) { .hero-panel { padding-left: 6%; } h1 { font-size: 66px; } }
 @media (max-width: 1100px) { .app-shell { padding: 0 25px; } .site-header { height: 90px; } nav { gap: 20px; } .build-tag { display: none; } .hero-panel { padding: 3% 0 3% 5%; } h1 { margin-block: 12px; } .hero-copy { margin-bottom: 15px; } .mode-option { padding: 9px; } .mode-option span { font-size: 11px; } .mode-description { margin-bottom: 12px; } .start-button { padding: 13px 17px; } .actor-card { min-width: 115px; padding: 9px 11px; } #control-guide { gap: 12px; } }
 @media (max-width: 800px) { .app-shell { padding: 0 16px; } .site-header { height: 85px; } .brand { font-size: 17px; gap: 10px; } .brand small { font-size: 7px; } nav { gap: 14px; } .arena-shell { aspect-ratio: auto; min-height: 600px; } #game-canvas { display: flex; align-items: center; } .hero-panel { width: min(410px, 85%); padding: 30px; } .menu-overlay { background: linear-gradient(90deg, #101811f5, #10181166); } h1 { font-size: 47px; } .hero-copy { font-size: 12px; margin-bottom: 25px; } .mode-option { padding: 12px; } .mode-description { margin: 15px 0 22px; } .arena-caption { display: none; } .control-strip { flex-direction: column; align-items: flex-start; padding-block: 16px; } #control-guide { flex-wrap: wrap; } .site-footer span:last-child { display: none; } .mobile-note { display: block; } .hud-top { inset: 12px 10px auto; } .actor-cards { flex-direction: column; } .timer-block { left: 62%; } .dialog-panel { padding: 24px; } }

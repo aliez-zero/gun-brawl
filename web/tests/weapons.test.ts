@@ -34,8 +34,8 @@ function flatMap(): MapDefinition {
 describe('T01 weapon registry and ammo', () => {
   it('registers nine usable weapon families and exposes legal switch / refill entries', () => {
     expect(Object.keys(WEAPONS).sort()).toEqual(['cannon', 'gatling', 'hellfire', 'pistol', 'rifle', 'rocket', 'shotgun', 'smg', 'sniper']);
-    expect(createWeapon('smg').ammoRemaining).toBe(35);
-    expect(createWeapon('smg').reserveRemaining).toBe(140);
+    expect(createWeapon('smg').ammoRemaining).toBe(38);
+    expect(createWeapon('smg').reserveRemaining).toBe(152);
     expect(createWeapon('gatling').ammoRemaining).toBe(300);
     expect(createWeapon('gatling').reserveRemaining).toBe(900);
     expect(createWeapon('hellfire').ammoRemaining).toBe(3);
@@ -138,7 +138,7 @@ describe('T01 weapon registry and ammo', () => {
   });
 
   it.each([
-    ['smg', SMG, 34],
+    ['smg', SMG, 37],
     ['rifle', RIFLE, 31],
     ['sniper', SNIPER, 4],
   ] as const)('fires one straight %s round and consumes exactly one ammo', (id, weapon, remaining) => {

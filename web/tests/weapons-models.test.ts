@@ -26,12 +26,12 @@ describe('T01 18 concrete weapon models', () => {
   });
 
   it('uses per-model magazines, reserves and reload times', () => {
-    expect(createWeapon('vector')).toMatchObject({ ammoRemaining: 28, reserveRemaining: 112 });
+    expect(createWeapon('vector')).toMatchObject({ ammoRemaining: 36, reserveRemaining: 144 });
     expect(createWeapon('awm')).toMatchObject({ ammoRemaining: 5, reserveRemaining: 20 });
     expect(createWeapon('s686')).toMatchObject({ ammoRemaining: 2, reserveRemaining: 20 });
     expect(createWeapon('m72')).toMatchObject({ ammoRemaining: 1, reserveRemaining: 7 });
     expect(getWeapon('awm').reloadTime).toBe(1.7);
-    expect(getWeapon('vector').reloadTime).toBe(1.05);
+    expect(getWeapon('vector').reloadTime).toBe(0.95);
     expect(getWeapon('rpg7').explosion).toEqual({ radius: 230, centerImpulse: 2250, edgeImpulse: 1000, proximityRadius: 72 });
     expect(getWeapon('at4').recoilY).toBe(18);
   });

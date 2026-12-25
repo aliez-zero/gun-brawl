@@ -187,4 +187,26 @@ describe('T08 training hotbar', () => {
     const cardCount = (drawerHtml.match(/data-action="armory-pick"/g) ?? []).length;
     expect(cardCount).toBe(21);
   });
+
+  it('accumulates every hit event during rapid bursts even when snapshots omit lastHit', () => {
+    const simulation = training();
+    simulation.setDummyMoving(false);
+    const [player, dummy] = simulation.state.actors;
+    player!.position = { x: 400, y: 620 };
+    dummy!.position = { x: 580, y: 620 };
+    player!.facing = 1;
+    player!.protectionRemaining = 0;
+    dummy!.protectionRemaining = 0;
+    simulation.selectTrainingWeapon('vector');
+
+    const telemetry = new TrainingTelemetry();
+    telemetry.observe(simulation.state);
+    for (let i = 0; i < 24; i++) {
+      simulation.step(FIXED_STEP, new Map([['p1', { ...idleInput(), shootHeld: true }]]));
+      dummy!.lastHit = null; // 模拟联机快照不携带 lastHit
+      telemetry.observeEvents(simulation.drainEvents(), simulation.state);
+      telemetry.observe(simulation.state);
+    }
+    expect(telemetry.snapshot().hits).toBeGreaterThanOrEqual(5);
+  });
 });

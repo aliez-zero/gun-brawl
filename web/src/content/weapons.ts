@@ -13,12 +13,12 @@ const DEG = Math.PI / 180;
  *
  *   role        single trigger   sustained (target runs back, lab)
  *   pistol      152 px           ~2.0 s
- *   SMG          88–100 px       1.2–1.5 s   (rapid suppression, high mobility)
+ *   SMG         108–121 px       1.0–1.2 s   (rapid suppression, 45%-hit moving mag > 900 px)
  *   rifle       174–212 px       1.1–1.4 s   (heavy hits > pistol, fast rounds)
  *   shotgun     245–370 px       close range only; falls out of its own range
  *   sniper      487–614 px       1.6–1.8 s   (launch, slow follow-up)
  *   rocket      600–700 px       burst tool; 3–4 rounds, 2.8–3.0 s reloads
- *   minigun     135 px           ~1.1 s      (ultimate suppression, 300-round belt, 2550 cap)
+ *   minigun     156 px           ~0.95 s     (ultimate suppression, 300-round belt, 2800 cap)
  *   cannon     1470 px           one shot    (9 rounds, 3-round mag, 1.35 s cadence)
  *
  * Per-shot values above the 900 impulse cap are deliberate: burst weapons must
@@ -41,9 +41,9 @@ export const BASIC_PISTOL: WeaponDefinition = {
 
 export const SMG: WeaponDefinition = {
   id: 'smg', name: '冲锋枪', tier: 'standard', interval: 0.06,
-  projectileSpeed: 1620, range: 865, knockback: 235, recoil: 6,
-  maxAmmo: 35, reserveAmmo: 140, reloadTime: 1.15, mobility: 0.89,
-  pellets: 1, spreadRadians: 0, impulseCap: 1420,
+  projectileSpeed: 1880, range: 865, knockback: 280, recoil: 5,
+  maxAmmo: 38, reserveAmmo: 152, reloadTime: 1.05, mobility: 0.89,
+  pellets: 1, spreadRadians: 0, impulseCap: 1620,
 };
 
 export const RIFLE: WeaponDefinition = {
@@ -80,10 +80,10 @@ export const ROCKET: WeaponDefinition = {
 export const GATLING: WeaponDefinition = {
   id: 'gatling', name: '加特林', tier: 'ultimate', interval: 1 / 30,
   spinUpTime: 0.5, spinUpInterval: 0.12,
-  projectileSpeed: 2300, range: 960, knockback: 320, recoil: 11, recoilY: 1.5,
+  projectileSpeed: 2300, range: 960, knockback: 420, recoil: 11, recoilY: 1.5,
   maxAmmo: 300, reserveAmmo: 900, reloadTime: 2.0, mobility: 0.75,
   pellets: 1, spreadRadians: 1.5 * DEG,
-  impulseCap: 2550,
+  impulseCap: 3000,
 };
 
 /** Ultimate: anti-materiel rail cannon; 1.5x fastest sniper cadence, 3x standard heavy sniper power. */
@@ -123,23 +123,23 @@ export const DEAGLE: WeaponDefinition = {
 
 export const UMP45: WeaponDefinition = {
   id: 'ump45', name: 'UMP45', family: 'smg', tier: 'standard', grade: 'mid', interval: 0.06,
-  projectileSpeed: 1620, range: 865, knockback: SMG.knockback, recoil: 6, recoilY: 1.8,
-  maxAmmo: 35, reserveAmmo: 140, reloadTime: 1.15, mobility: 0.89, pellets: 1, spreadRadians: 0,
+  projectileSpeed: SMG.projectileSpeed, range: 865, knockback: SMG.knockback, recoil: 5, recoilY: 1.6,
+  maxAmmo: 38, reserveAmmo: 152, reloadTime: 1.05, mobility: 0.89, pellets: 1, spreadRadians: 0,
   impulseCap: SMG.impulseCap,
 };
 
 export const VECTOR: WeaponDefinition = {
   id: 'vector', name: 'Vector', family: 'smg', tier: 'standard', grade: 'high', interval: 0.05,
-  projectileSpeed: 1580, range: 855, knockback: 208, recoil: 5, recoilY: 1.2,
-  maxAmmo: 28, reserveAmmo: 112, reloadTime: 1.05, mobility: 0.88, pellets: 1, spreadRadians: 0,
-  impulseCap: 1500,
+  projectileSpeed: 1820, range: 855, knockback: 250, recoil: 4, recoilY: 1.1,
+  maxAmmo: 36, reserveAmmo: 144, reloadTime: 0.95, mobility: 0.88, pellets: 1, spreadRadians: 0,
+  impulseCap: 1680,
 };
 
 export const UZI: WeaponDefinition = {
   id: 'uzi', name: 'UZI', family: 'smg', tier: 'standard', grade: 'low', interval: 0.058,
-  projectileSpeed: 1500, range: 840, knockback: 215, recoil: 5, recoilY: 1.0,
-  maxAmmo: 40, reserveAmmo: 160, reloadTime: 1.2, mobility: 0.91, pellets: 1, spreadRadians: 0,
-  impulseCap: 1350,
+  projectileSpeed: 1750, range: 840, knockback: 255, recoil: 4, recoilY: 0.9,
+  maxAmmo: 44, reserveAmmo: 176, reloadTime: 1.1, mobility: 0.91, pellets: 1, spreadRadians: 0,
+  impulseCap: 1540,
 };
 
 export const M416: WeaponDefinition = {

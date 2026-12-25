@@ -27,13 +27,13 @@ describe('T01 magazine and reload', () => {
     expect(actor.weapon.ammoRemaining).toBe(0);
     // The last round starts the reload immediately, without requiring another trigger pull.
     expect(actor.reloadRemaining).toBeGreaterThan(0);
-    expect(actor.weapon.reserveRemaining).toBe(140);
+    expect(actor.weapon.reserveRemaining).toBe(152);
     expect(match.drainEvents().some((event) => event.type === 'reload-start' && event.weaponId === 'smg')).toBe(true);
 
     step(match, 100);
     expect(actor.reloadRemaining).toBe(0);
-    expect(actor.weapon.ammoRemaining).toBe(35);
-    expect(actor.weapon.reserveRemaining).toBe(105);
+    expect(actor.weapon.ammoRemaining).toBe(38);
+    expect(actor.weapon.reserveRemaining).toBe(114);
   });
 
   it('starts a manual reload and only loads what the reserve can provide', () => {

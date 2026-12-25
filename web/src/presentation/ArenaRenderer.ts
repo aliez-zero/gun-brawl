@@ -22,6 +22,7 @@ interface Effect extends Vec2 {
   facing?: -1 | 1;
   placed?: boolean;
   endX?: number;
+  dirX?: number;
 }
 interface CharacterView { rig?: HumanoidView; label: Phaser.GameObjects.Text }
 
@@ -88,7 +89,13 @@ export class ArenaRenderer {
   handle(events: readonly BattleEvent[]): void {
     for (const event of events) {
       if (event.type === 'hit' || event.type === 'shot' || event.type === 'respawn') {
-        this.effects.push({ ...event.position, life: 0.2, kind: event.type, ...(event.type === 'shot' ? { weaponId: event.weaponId, actorId: event.actorId } : {}) });
+        this.effects.push({
+          ...event.position,
+          life: 0.2,
+          kind: event.type,
+          actorId: event.actorId,
+          ...(event.type === 'shot' ? { weaponId: event.weaponId } : {}),
+        });
       }
       if (event.type === 'shot') {
         const weaponId = event.weaponId ?? 'pistol';
@@ -112,7 +119,7 @@ export class ArenaRenderer {
       if (event.type === 'respawn') { this.wasAirborne.delete(event.actorId); this.landedAt.delete(event.actorId); this.hitAt.delete(event.actorId); this.humanoidMotions.delete(event.actorId); }
       if (event.type === 'ringout' && !this.reducedMotion) this.scene.cameras.main.shake(110, 0.002);
     }
-    this.effects = this.effects.slice(-40);
+    this.effects = this.effects.slice(-96);
   }
 
   draw(
@@ -165,6 +172,18 @@ export class ArenaRenderer {
       if (actor.protectionRemaining > 0) {
         g.lineStyle(2, actor.config.color, 0.65);
         g.strokeEllipse(x, y - 40, 65, 98);
+      }
+      const knockSpeed = Math.abs(actor.impulse.x);
+      if (knockSpeed >= 480) {
+        const pushDir = actor.impulse.x >= 0 ? 1 : -1;
+        const intensity = Math.min(1, (knockSpeed - 420) / 1100);
+        const streak = 24 + intensity * 46;
+        const streakColor = knockSpeed >= 1000 ? 0xff7b54 : 0xffd280;
+        g.lineStyle(2.1, streakColor, 0.34 + intensity * 0.42);
+        g.lineBetween(x - pushDir * 14, y - 34, x - pushDir * (14 + streak), y - 34);
+        g.lineStyle(1.4, 0xfff3d1, 0.28 + intensity * 0.36);
+        g.lineBetween(x - pushDir * 10, y - 46, x - pushDir * (10 + streak * 0.75), y - 46);
+        g.lineBetween(x - pushDir * 10, y - 20, x - pushDir * (10 + streak * 0.72), y - 20);
       }
       if (actor.airdropping) {
         if (y < 32) {
@@ -313,6 +332,11 @@ export class ArenaRenderer {
         }
         effect.placed = true;
       }
+      if (effect.kind === 'hit' && !effect.placed) {
+        const actor = state.actors.find((entry) => entry.config.id === effect.actorId);
+        effect.dirX = actor && Math.abs(actor.impulse.x) > 1 ? (actor.impulse.x >= 0 ? 1 : -1) : 1;
+        effect.placed = true;
+      }
       if (!frozen) effect.life -= seconds;
       const maxLife = effect.maxLife ?? 0.2;
       const opacity = Math.max(0, effect.life / maxLife);
@@ -320,10 +344,23 @@ export class ArenaRenderer {
         this.drawTracer(g, effect, opacity);
         continue;
       }
-      const radius = (1 - opacity) * (effect.kind === 'respawn' ? 45 : 20) + 3;
+      const radius = (1 - opacity) * (effect.kind === 'respawn' ? 45 : 22) + 3;
       g.lineStyle(2, effect.kind === 'hit' ? 0xffb595 : 0xffe7a3, opacity);
       if (effect.kind === 'shot') this.drawMuzzle(g, effect, opacity, radius);
-      else g.strokeCircle(effect.x, effect.y, radius);
+      else if (effect.kind === 'hit') {
+        g.strokeCircle(effect.x, effect.y, radius);
+        const dir = effect.dirX ?? 1;
+        const reach = (1 - opacity) * 26 + 8;
+        g.lineStyle(2.1, 0xfff1c9, opacity * 0.95);
+        for (const spreadY of [-0.55, -0.18, 0.22, 0.58]) {
+          g.lineBetween(
+            effect.x + dir * (reach * 0.35),
+            effect.y + spreadY * reach * 0.35,
+            effect.x + dir * reach,
+            effect.y + spreadY * reach,
+          );
+        }
+      } else g.strokeCircle(effect.x, effect.y, radius);
     }
     this.effects = this.effects.filter((effect) => effect.life > 0);
   }

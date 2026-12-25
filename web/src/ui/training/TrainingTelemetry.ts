@@ -1,4 +1,4 @@
-import type { MatchState, WeaponId } from '../../game/core/types';
+import type { BattleEvent, MatchState, WeaponId } from '../../game/core/types';
 
 export interface TrainingTelemetrySnapshot {
   weaponId: WeaponId;
@@ -27,6 +27,7 @@ export class TrainingTelemetry {
   private tracking = false;
   private originX = 0;
   private lastHitAt: number | null = null;
+  private eventDrivenHits = false;
   private lastDummyStatus: 'alive' | 'respawning' | 'eliminated' = 'alive';
   private lastDummyFalls = 0;
 
@@ -39,6 +40,29 @@ export class TrainingTelemetry {
     this.lastImpulse = 0;
     this.tracking = false;
     this.lastHitAt = null;
+    this.eventDrivenHits = false;
+  }
+
+  observeEvents(events: readonly BattleEvent[], state: Readonly<MatchState> | null): void {
+    if (!state || state.phase === 'countdown') return;
+    const dummy = state.actors.find((actor) => actor.config.control === 'dummy');
+    if (!dummy) return;
+    const human = state.actors.find((actor) => actor.config.control === 'human');
+    if (human && human.weapon.definition.id !== this.weaponId) {
+      this.reset(human.weapon.definition.id);
+    }
+    for (const event of events) {
+      if (event.type !== 'hit' || event.actorId !== dummy.config.id) continue;
+      this.eventDrivenHits = true;
+      this.hits += 1;
+      const impulseMag = Math.hypot(dummy.impulse.x, dummy.impulse.y);
+      if (impulseMag > this.lastImpulse) this.lastImpulse = Math.round(impulseMag);
+      if (!this.tracking) {
+        this.tracking = true;
+        this.originX = dummy.position.x;
+        this.activePushPx = 0;
+      }
+    }
   }
 
   resetAll(weaponId?: WeaponId): void {
@@ -103,7 +127,7 @@ export class TrainingTelemetry {
 
       const hitAt = dummy.lastHit?.at ?? null;
       const impulseMag = Math.hypot(dummy.impulse.x, dummy.impulse.y);
-      const newHit = hitAt !== null && hitAt !== this.lastHitAt;
+      const newHit = !this.eventDrivenHits && hitAt !== null && hitAt !== this.lastHitAt;
 
       if (newHit) {
         this.lastHitAt = hitAt;
@@ -114,8 +138,8 @@ export class TrainingTelemetry {
           this.originX = dummy.position.x;
           this.activePushPx = 0;
         }
-      } else if (!this.tracking && impulseMag >= IMPULSE_TRIGGER) {
-        // 兼容未携带 lastHit.at 的网络快照：通过瞬时击退冲量起算
+      } else if (!this.eventDrivenHits && !this.tracking && impulseMag >= IMPULSE_TRIGGER) {
+        // 兼容未接入事件流的调用方：通过瞬时击退冲量起算
         this.tracking = true;
         this.originX = dummy.position.x;
         this.activePushPx = 0;

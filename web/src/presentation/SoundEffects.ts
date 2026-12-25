@@ -2,7 +2,7 @@ import type { BattleEvent, WeaponId } from '../game/core/types';
 
 const SHOT_TONES: Partial<Record<WeaponId, [number, number, number, number]>> = {
   pistol: [180, 60, 0.045, 0.1], p1911: [210, 80, 0.04, 0.1], deagle: [120, 45, 0.08, 0.16],
-  smg: [190, 70, 0.04, 0.1], ump45: [175, 65, 0.05, 0.1], vector: [230, 90, 0.03, 0.08], uzi: [245, 100, 0.03, 0.07],
+  smg: [190, 70, 0.04, 0.11], ump45: [175, 65, 0.05, 0.11], vector: [230, 90, 0.03, 0.1], uzi: [245, 100, 0.03, 0.09],
   rifle: [160, 55, 0.055, 0.13], m416: [170, 60, 0.05, 0.12], akm: [135, 45, 0.065, 0.17], 'scar-l': [180, 65, 0.05, 0.12],
   shotgun: [95, 35, 0.09, 0.2], s686: [90, 30, 0.1, 0.22], s1897: [75, 28, 0.12, 0.22], s12k: [110, 40, 0.07, 0.18],
   sniper: [70, 30, 0.12, 0.22], kar98k: [80, 32, 0.11, 0.2], m24: [75, 28, 0.12, 0.22], awm: [55, 22, 0.16, 0.28],
@@ -22,6 +22,8 @@ const RELOAD_TONES: Partial<Record<WeaponId, [number, number]>> = {
 
 export class SoundEffects {
   private context: AudioContext | null = null;
+  private hitStreak = 0;
+  private lastHitTime = -1;
   volume = 0.35;
 
   unlock(): void {
@@ -42,7 +44,14 @@ export class SoundEffects {
       this.tone(start, end, 0.045, 'square', 0.12);
       this.tone(end, end * 0.78, 0.06, 'triangle', 0.1, 0.13);
     }
-    if (event.type === 'hit') this.tone(110, 45, 0.07, 'triangle', 0.2);
+    if (event.type === 'hit') {
+      const now = this.context.currentTime;
+      this.hitStreak = now - this.lastHitTime <= 0.35 ? Math.min(8, this.hitStreak + 1) : 1;
+      this.lastHitTime = now;
+      this.tone(110, 45, 0.07, 'triangle', 0.2);
+      const confirmStart = 520 + (this.hitStreak - 1) * 55;
+      this.tone(confirmStart, confirmStart * 0.72, 0.028, 'sine', 0.11);
+    }
     if (event.type === 'bomb') this.tone(240, 90, 0.12, 'triangle', 0.16);
     if (event.type === 'explosion') this.tone(90, 35, 0.3, 'sawtooth', 0.25);
     if (event.type === 'drop-landed') this.tone(520, 380, 0.09, 'sine', 0.08);

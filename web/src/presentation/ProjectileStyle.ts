@@ -12,8 +12,8 @@ export interface TrailStyle {
 
 const TRAIL_STYLES: Record<string, TrailStyle> = {
   pistol: { width: 2.0, length: 12, color: 0xfff1c4, glow: 0xffcf78, glowWidth: 5, glowAlpha: 0.16 },
-  smg: { width: 1.8, length: 11, color: 0xffe39a, glow: 0xffc45c, glowWidth: 4.5, glowAlpha: 0.16 },
-  rifle: { width: 2.1, length: 14, color: 0xffc766, glow: 0xff9a3d, glowWidth: 6, glowAlpha: 0.18 },
+  smg: { width: 1.8, length: 14, color: 0xffe39a, glow: 0xffc45c, glowWidth: 5.2, glowAlpha: 0.24 },
+  rifle: { width: 2.1, length: 16, color: 0xffc766, glow: 0xff9a3d, glowWidth: 6.4, glowAlpha: 0.22 },
   shotgun: { width: 1.9, length: 9, color: 0xffb56d, glow: 0xff7d3d, glowWidth: 5.5, glowAlpha: 0.18 },
   sniper: { width: 2.4, length: 22, color: 0xd8f6ff, glow: 0x7fd8ff, glowWidth: 7.5, glowAlpha: 0.24 },
   rocket: { width: 2.4, length: 18, color: 0xffd28a, glow: 0xff6a2d, glowWidth: 10, glowAlpha: 0.22 },

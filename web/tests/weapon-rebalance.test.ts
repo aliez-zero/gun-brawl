@@ -53,11 +53,11 @@ describe('full-roster weapon rebalance & new mechanics', () => {
     for (const smg of smgs) {
       expect(smg.range).toBeGreaterThanOrEqual(screen * 0.64);
       expect(smg.range).toBeLessThanOrEqual(screen * 0.70);
-      expect(smg.maxAmmo).toBeGreaterThanOrEqual(25);
-      expect(smg.maxAmmo).toBeLessThanOrEqual(40);
-      expect(smg.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.55);
-      expect(smg.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.68);
-      expect(smg.impulseCap).toBeGreaterThanOrEqual(1350);
+      expect(smg.maxAmmo).toBeGreaterThanOrEqual(30);
+      expect(smg.maxAmmo).toBeLessThanOrEqual(45);
+      expect(smg.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.68);
+      expect(smg.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.80);
+      expect(smg.impulseCap).toBeGreaterThanOrEqual(1540);
       expect(weaponMobility(smg)).toBeLessThan(weaponMobility(DEAGLE));
       for (const rifle of rifles) expect(smg.interval).toBeLessThan(rifle.interval);
     }

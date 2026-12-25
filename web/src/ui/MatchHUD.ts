@@ -1,6 +1,6 @@
 import { MODE_LABELS } from '../content/matches';
 import { TRAINING_TASKS } from '../content/tutorial';
-import type { MatchState, WeaponId } from '../game/core/types';
+import type { BattleEvent, MatchState, WeaponId } from '../game/core/types';
 import { createWeaponIconCanvas } from '../presentation/WeaponArt';
 import { escapeLabel, formatTime } from './format';
 import {
@@ -27,6 +27,7 @@ export class MatchHUD {
   private lastDockWeapon: WeaponId | null = null;
   private lastTelemetryHtml = '';
   private readonly telemetry = new TrainingTelemetry();
+  private readonly hitFlashUntil = new Map<string, number>();
 
   constructor(private readonly overlay: HTMLElement) {}
 
@@ -51,7 +52,7 @@ export class MatchHUD {
     this.overlay.className = 'match-overlay';
     this.overlay.innerHTML = `
       <div class="hud-top">
-        <div class="actor-cards ${state.actors.length > 2 ? 'many' : ''}">${state.actors.map((actor) => `<div class="actor-card" id="card-${actor.config.id}" style="--player-color:#${actor.config.color.toString(16).padStart(6, '0')}"><div class="actor-name"><i></i><span>${escapeLabel(actor.config.name)}</span><canvas class="weapon-icon" id="weapon-icon-${actor.config.id}" width="120" height="48" aria-label="当前武器"></canvas></div><div class="stocks" id="stocks-${actor.config.id}"></div><small id="actor-status-${actor.config.id}"></small></div>`).join('')}</div>
+        <div class="actor-cards ${state.actors.length > 2 ? 'many' : ''}">${state.actors.map((actor) => `<div class="actor-card" id="card-${actor.config.id}" style="--player-color:#${actor.config.color.toString(16).padStart(6, '0')}"><div class="actor-name"><i></i><span>${escapeLabel(actor.config.name)}</span><canvas class="weapon-icon" id="weapon-icon-${actor.config.id}" width="120" height="48" aria-label="当前武器"></canvas></div><div class="stocks" id="stocks-${actor.config.id}"></div><small id="actor-status-${actor.config.id}"></small><div class="impulse-meter" aria-hidden="true"><i id="impulse-fill-${actor.config.id}"></i></div></div>`).join('')}</div>
         <div class="timer-block"><span id="round-label">${label}</span><strong id="round-time">03:00</strong></div>
         <div class="hud-controls">
           <button class="pause-button" data-action="pause" aria-label="${publicRoom ? '离开房间' : '暂停对战'}">${publicRoom ? '离开' : 'Ⅱ'} <kbd>ESC</kbd></button>
@@ -67,6 +68,16 @@ export class MatchHUD {
     this.update(state);
   }
 
+  handleEvents(events: readonly BattleEvent[], state: Readonly<MatchState> | null): void {
+    const now = performance.now();
+    for (const event of events) {
+      if (event.type === 'hit') this.hitFlashUntil.set(event.actorId, now + 180);
+    }
+    if (state?.training) {
+      this.telemetry.observeEvents(events, state);
+    }
+  }
+
   update(state: Readonly<MatchState>): void {
     const timer = this.overlay.querySelector('#round-time');
     const label = this.overlay.querySelector('#round-label');
@@ -75,8 +86,9 @@ export class MatchHUD {
     const spectator = this.overlay.querySelector<HTMLElement>('#spectator-banner');
     if (spectator) {
       const humans = state.actors.filter((actor) => actor.config.control === 'human');
-      spectator.hidden = !(state.phase === 'playing' && humans.length > 0 && humans.every((actor) => actor.status !== 'alive'));
+      spectator.hidden = !(state.phase === 'playing' && humans.length > 0 && humans.every((actor) => actor.status === 'eliminated'));
     }
+    const now = performance.now();
     for (const actor of state.actors) {
       const stocks = this.overlay.querySelector(`#stocks-${actor.config.id}`);
       const status = this.overlay.querySelector(`#actor-status-${actor.config.id}`);
@@ -91,7 +103,13 @@ export class MatchHUD {
       const reload = actor.reloadRemaining > 0 ? ` · 换弹 ${actor.reloadRemaining.toFixed(1)}s` : '';
       const tier = actor.weapon.definition.tier === 'ultimate' ? '终极 · ' : '';
       if (status) status.textContent = actor.status === 'eliminated' ? '已淘汰 · 观战中' : actor.status === 'respawning' ? '正在返回战场' : `${tier}${actor.weapon.definition.name} · ${ammo}${reload} · 炸弹 ${actor.bombsRemaining}`;
+      const impulseMag = actor.status === 'alive' ? Math.hypot(actor.impulse.x, actor.impulse.y) : 0;
+      const dangerRatio = Math.min(1, impulseMag / 1400);
+      const fill = this.overlay.querySelector<HTMLElement>(`#impulse-fill-${actor.config.id}`);
+      if (fill) fill.style.width = `${Math.round(dangerRatio * 100)}%`;
       card?.classList.toggle('eliminated', actor.status === 'eliminated');
+      card?.classList.toggle('is-hit', (this.hitFlashUntil.get(actor.config.id) ?? 0) > now);
+      card?.classList.toggle('in-danger', impulseMag >= 700);
       this.drawWeaponIcon(actor.config.id, actor.weapon.definition.id);
     }
     if (state.training) {

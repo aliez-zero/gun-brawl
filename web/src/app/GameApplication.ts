@@ -571,11 +571,22 @@ export class GameApplication {
   }
 
   private handleEvents(events: readonly BattleEvent[]): void {
+    const state = this.arena.matchState;
+    this.ui.handleMatchEvents(events, state);
     for (const event of events) {
       if (event.type === 'overtime') this.ui.notify('进入决胜加时，每人只剩一条命！');
       if (event.type === 'pickup') {
-        const actor = this.arena.matchState?.actors.find((candidate) => candidate.config.id === event.actorId);
+        const actor = state?.actors.find((candidate) => candidate.config.id === event.actorId);
         this.ui.notify(`${actor?.config.name ?? '玩家'} 拾取 ${getWeapon(event.weaponId).name}`);
+      }
+      if (event.type === 'ringout' && state && state.config.mode !== 'training') {
+        const victim = state.actors.find((candidate) => candidate.config.id === event.actorId);
+        const killer = event.creditedTo ? state.actors.find((candidate) => candidate.config.id === event.creditedTo) : undefined;
+        if (victim) {
+          this.ui.notify(killer && killer.config.id !== victim.config.id
+            ? `${killer.config.name} 击出 ${victim.config.name}`
+            : `${victim.config.name} 跌出场外`);
+        }
       }
     }
   }

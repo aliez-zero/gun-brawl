@@ -76,6 +76,38 @@ describe('sustained ring-out against a resisting target', () => {
     }
   });
 
+  it('lets every SMG threaten a half-screen push in one magazine during intermittent moving fire', () => {
+    // Simulates mutual strafing/jumping where only ~50% of bursts stay aligned (18 frames on, 14 frames off).
+    for (const id of ['uzi', 'ump45', 'vector'] as const) {
+      const simulation = new BattleSimulation({ ...createMatchConfig('local-duel', 42), map, countdown: 0 });
+      groundActors(simulation.state);
+      simulation.step(FIXED_STEP, new Map());
+      simulation.step(FIXED_STEP, new Map());
+      const [shooter, target] = simulation.state.actors;
+      shooter!.position = { x: 600, y: 500 };
+      target!.position = { x: 820, y: 500 };
+      shooter!.previous = { ...shooter!.position };
+      target!.previous = { ...target!.position };
+      shooter!.protectionRemaining = 0;
+      target!.protectionRemaining = 0;
+      equipWeapon(shooter!, id);
+      const start = target!.position.x;
+      let peak = 0;
+      for (let frame = 0; frame < 360; frame++) {
+        if (shooter!.reloadRemaining > 0 || (shooter!.weapon.ammoRemaining ?? 0) === 0) break;
+        const gap = target!.position.x - shooter!.position.x;
+        const aligned = (frame % 32) < 18;
+        simulation.step(FIXED_STEP, new Map([
+          ['p1', { ...idleInput(), shootHeld: aligned, moveX: (gap > 260 ? 1 : 0) as -1 | 0 | 1 }],
+          ['p2', { ...idleInput(), moveX: -1 as const }],
+        ]));
+        simulation.drainEvents();
+        peak = Math.max(peak, target!.position.x - start);
+      }
+      expect(peak, `${id} one-mag moving push`).toBeGreaterThanOrEqual(640);
+    }
+  });
+
   it('keeps shotguns a close-range tool: nothing lands beyond their range', () => {
     // Point blank is now a one-trigger launch, so the trade-off has to be range.
     expect(pushedDistance('s1897', 80)).toBeGreaterThan(600);
