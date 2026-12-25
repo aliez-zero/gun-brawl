@@ -55,9 +55,9 @@ describe('full-roster weapon rebalance & new mechanics', () => {
       expect(smg.range).toBeLessThanOrEqual(screen * 0.70);
       expect(smg.maxAmmo).toBeGreaterThanOrEqual(25);
       expect(smg.maxAmmo).toBeLessThanOrEqual(40);
-      expect(smg.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.4);
-      expect(smg.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.5);
-      expect(smg.impulseCap).toBeGreaterThanOrEqual(1100);
+      expect(smg.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.55);
+      expect(smg.knockback).toBeLessThanOrEqual(BASIC_PISTOL.knockback * 0.68);
+      expect(smg.impulseCap).toBeGreaterThanOrEqual(1350);
       expect(weaponMobility(smg)).toBeLessThan(weaponMobility(DEAGLE));
       for (const rifle of rifles) expect(smg.interval).toBeLessThan(rifle.interval);
     }
@@ -67,9 +67,9 @@ describe('full-roster weapon rebalance & new mechanics', () => {
       expect(rifle.range).toBeLessThanOrEqual(screen * 0.78);
       expect(rifle.maxAmmo).toBeGreaterThanOrEqual(30);
       expect(rifle.maxAmmo).toBeLessThanOrEqual(35);
-      expect(rifle.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 0.8);
-      expect(rifle.knockback).toBeLessThan(BASIC_PISTOL.knockback);
-      expect(rifle.impulseCap).toBeGreaterThanOrEqual(1200);
+      expect(rifle.knockback).toBeGreaterThanOrEqual(BASIC_PISTOL.knockback * 1.1);
+      expect(rifle.knockback).toBeLessThan(DEAGLE.knockback);
+      expect(rifle.impulseCap).toBeGreaterThanOrEqual(1480);
       expect(weaponMobility(rifle)).toBeLessThan(weaponMobility(UMP45));
     }
 

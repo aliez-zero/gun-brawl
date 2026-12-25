@@ -728,13 +728,16 @@ fn automatics_push_back_a_runner_on_the_training_deck() {
     runner.move_x = -1;
     let inputs = [Some(shooter), Some(runner), None, None];
 
+    let mut max_standard_ringout = 0;
+    let mut gatling_ringout = 0;
     for (weapon, minimum_push) in [
-        ("uzi", 36.0),
-        ("ump45", 36.0),
-        ("vector", 36.0),
-        ("m416", 60.0),
-        ("scar-l", 60.0),
-        ("akm", 60.0),
+        ("uzi", 70.0),
+        ("ump45", 80.0),
+        ("vector", 95.0),
+        ("m416", 105.0),
+        ("scar-l", 115.0),
+        ("akm", 125.0),
+        ("gatling", 60.0),
     ] {
         let (mut room, _rx) = start(setup("training", &[1, 4])).unwrap();
         advance(&mut room, 182);
@@ -743,6 +746,7 @@ fn automatics_push_back_a_runner_on_the_training_deck() {
         assert!(simulation.select_training_weapon(weapon_id));
         assert!(simulation.place_training_dummy(0));
         let initial_x = simulation.state.actors[1].position.x;
+        let mut ringout_frame = 0;
         for frame in 1..=2 * TICK_RATE {
             simulation.step(FIXED_STEP, &inputs);
             let target = &simulation.state.actors[1];
@@ -751,6 +755,7 @@ fn automatics_push_back_a_runner_on_the_training_deck() {
                 assert!(push >= minimum_push, "{weapon}: {push:.1}px after 0.5s");
             }
             if target.status == ActorStatus::Respawning {
+                ringout_frame = frame;
                 break;
             }
         }
@@ -759,7 +764,20 @@ fn automatics_push_back_a_runner_on_the_training_deck() {
             ActorStatus::Respawning,
             "{weapon} should ring out the runner within 2s"
         );
+        if weapon == "gatling" {
+            gatling_ringout = ringout_frame;
+        } else {
+            max_standard_ringout = max_standard_ringout.max(ringout_frame);
+            assert!(
+                ringout_frame <= 110,
+                "{weapon}: ringout took {ringout_frame} frames"
+            );
+        }
     }
+    assert!(
+        gatling_ringout > 0 && gatling_ringout < max_standard_ringout,
+        "gatling ({gatling_ringout}f) should ring out faster than standard automatics (max {max_standard_ringout}f)"
+    );
 }
 
 #[test]

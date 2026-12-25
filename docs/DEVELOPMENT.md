@@ -1,8 +1,10 @@
 # 开发现状与交接
 
-更新于 2026-12-13。项目包括 Rust 游戏服务和 TypeScript 浏览器客户端。
+更新于 2026-12-23。项目包括 Rust 游戏服务和 TypeScript 浏览器客户端。
 
 ## 1. 接手结论
+
+**T01-C 全自动武器再平衡（2026-12-23）**。实测生产站点训练场全部枪类后，针对步枪单发低于手枪、冲锋枪连击受 `impulseCap` 封顶（尤其上品 Vector 压制偏弱）以及加特林后坐自推过重的问题，在 `web/src/content/weapons.ts` 同步提高三款冲锋枪、三款步枪及 `smg`/`rifle` 类别的 `knockback` 与 `impulseCap`，并同步加强终极加特林（320 击退 / 2550 上限 / 后坐 18→11）、微收 AKM 后坐（21→18）；手枪、霰弹、狙击、火箭保持不变。重新导出 `server/crates/content/data/weapons.json` 并构建 `web/public/predict.wasm`，对比数据见 [WEAPONS.md](./WEAPONS.md)。
 
 **T01-B 冲锋枪与步枪（2026-12-13）**。`web/src/content/weapons.ts` 提高六个型号和两个类别的击退，重新导出 `server/crates/content/data/weapons.json`、构建 `web/public/predict.wasm`。在训练台近距预设，对手从静止开始持续回跑，六款均在两秒内将其击出；[前后对比](./WEAPONS.md)。不改公共接口、存档、复活、其他武器或全局物理。发布需同步更新前端和 Rust 服务，本次未部署，真人平衡仍待试玩。
 

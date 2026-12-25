@@ -92,7 +92,7 @@ describe('weapon knockback tiers', () => {
     expect(pistol).toBeLessThan(200);
   });
 
-  it('orders single hits smg < rifle < pistol < sniper and rocket >= half-screen', () => {
+  it('orders single hits smg < pistol < rifle < sniper and rocket >= half-screen', () => {
     const uzi = pushedDistance('uzi');
     const m416 = pushedDistance('m416');
     const akm = pushedDistance('akm');
@@ -103,10 +103,10 @@ describe('weapon knockback tiers', () => {
     const rpg7 = pushedDistance('rpg7');
     const at4 = pushedDistance('at4');
 
-    expect(m416).toBeGreaterThan(uzi);
-    expect(pistol).toBeGreaterThan(m416);
+    expect(pistol).toBeGreaterThan(uzi);
+    expect(m416).toBeGreaterThan(pistol);
     expect(akm).toBeGreaterThan(m416);
-    expect(kar98k).toBeGreaterThan(pistol);
+    expect(kar98k).toBeGreaterThan(akm);
     expect(kar98k).toBeGreaterThanOrEqual(850);
     expect(m24).toBeGreaterThanOrEqual(1280);
     expect(awm).toBeGreaterThan(m24);
@@ -144,10 +144,16 @@ describe('weapon knockback tiers', () => {
     const pressure = (id: WeaponId): number => weaponSustainedImpulse(getWeapon(id));
     const pistol = weaponSustainedImpulse(BASIC_PISTOL);
     for (const id of automatics) {
-      expect(pressure(id), `${id} pressure`).toBeGreaterThan(2 * pistol);
+      expect(pressure(id), `${id} pressure`).toBeGreaterThan(2.9 * pistol);
+    }
+    for (const id of ['ump45', 'vector', 'uzi'] as const) {
       expect(getWeapon(id).knockback, `${id} per-shot`).toBeLessThan(BASIC_PISTOL.knockback);
     }
-    expect(getWeapon('awm').knockback).toBeGreaterThan(getWeapon('akm').knockback * 10);
+    for (const id of ['m416', 'scar-l', 'akm'] as const) {
+      expect(getWeapon(id).knockback, `${id} per-shot`).toBeGreaterThan(BASIC_PISTOL.knockback);
+      expect(getWeapon(id).knockback, `${id} below deagle`).toBeLessThan(getWeapon('deagle').knockback);
+    }
+    expect(getWeapon('awm').knockback).toBeGreaterThan(getWeapon('akm').knockback * 7);
     expect(pressure('akm')).toBeGreaterThan(pressure('m416'));
   });
 
