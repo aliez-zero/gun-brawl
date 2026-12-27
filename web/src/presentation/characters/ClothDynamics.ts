@@ -261,6 +261,7 @@ export class ClothSimulation {
     facing: -1 | 1;
     moveVelocity: number;
     verticalVelocity: number;
+    impulseX?: number;
     turn: number;
     hurt: number;
     recoil: number;
@@ -270,9 +271,10 @@ export class ClothSimulation {
       this.reset();
       this.lastOutfit = input.outfit;
     }
-    // Wind in facing-right canonical character space: running forward creates backward (-x) drag.
-    const forwardSpeed = input.moveVelocity * input.facing;
-    const speedRatio = Math.max(-1.4, Math.min(1.4, forwardSpeed / 300));
+    // Wind in facing-right canonical character space: total world horizontal speed (move + knockback) drives aero drag.
+    const totalHoriz = input.moveVelocity + (input.impulseX ?? 0);
+    const forwardSpeed = totalHoriz * input.facing;
+    const speedRatio = Math.max(-2.6, Math.min(2.6, forwardSpeed / 300));
     const windX = -speedRatio * 560 - input.turn * 420 - input.recoil * 160 - input.hurt * 280 - 32;
     const windY = Math.max(-520, Math.min(480, -input.verticalVelocity * 0.72));
 

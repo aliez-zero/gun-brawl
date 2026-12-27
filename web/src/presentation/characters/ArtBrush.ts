@@ -69,8 +69,9 @@ export function artBrush(ctx: CanvasRenderingContext2D, look: CharacterAppearanc
   ): CanvasGradient => {
     const result = ctx.createLinearGradient(x1, y1, x2, y2);
     result.addColorStop(0, key);
-    result.addColorStop(0.32, mid);
-    result.addColorStop(0.76, coreShadow);
+    result.addColorStop(0.28, mid);
+    result.addColorStop(0.74, coreShadow);
+    result.addColorStop(0.92, rim);
     result.addColorStop(1, rim);
     return result;
   };
@@ -121,21 +122,22 @@ export function artBrush(ctx: CanvasRenderingContext2D, look: CharacterAppearanc
   };
 
   const cloth = colorCss(look.color);
-  const light = shadeColor(look.color, 0.34);
-  const dark = shadeColor(look.color, -0.42, true);
-  const deep = shadeColor(look.color, -0.60, true);
-  const rim = shadeColor(look.color, 0.20);
+  const light = shadeColor(look.color, 0.38);
+  const dark = shadeColor(look.color, -0.44, true);
+  const deep = shadeColor(look.color, -0.64, true);
+  const rim = shadeColor(look.color, 0.28);
 
   const skin = colorCss(look.skin);
-  const skinLight = shadeColor(look.skin, 0.24, false);
-  const skinWarm = shadeColor(look.skin, -0.09, false);
+  const skinLight = shadeColor(look.skin, 0.26, false);
+  const skinWarm = shadeColor(look.skin, -0.08, false);
   const skinDark = shadeColor(look.skin, -0.28, false);
   const skinDeep = shadeColor(look.skin, -0.46, true);
-  const skinBlush = 'rgba(224,104,88,0.16)';
+  const skinBlush = 'rgba(224,104,88,0.18)';
+  const skyRim = 'rgba(186,232,255,0.52)';
 
   return {
     ctx, shape, limb, glaze, line, ellipse, box, gradient, cylinder,
-    cloth, light, dark, deep, rim,
+    cloth, light, dark, deep, rim, skyRim,
     skin, skinLight, skinWarm, skinDark, skinDeep, skinBlush,
     fabric: cylinder(light, cloth, dark, rim, -9, -18, 10, 4),
     fabricBack: cylinder(cloth, dark, deep, dark, -6, -12, 6, 12),

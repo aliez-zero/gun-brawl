@@ -26,3 +26,29 @@ export function solveLimb(root: Vec2, target: Vec2, upper: number, lower: number
     end: { x: root.x + ux * reach, y: root.y + uy * reach },
   };
 }
+
+/**
+ * Industry-standard Soft-IK (Spine/Maya damped extension): smoothly cushions the effective
+ * target distance near full extension so knees never hyper-extend or robotically "pop",
+ * while keeping both bone lengths mathematically exact and leaving normal stance untouched.
+ */
+export function solveSoftLimb(
+  root: Vec2,
+  target: Vec2,
+  upper: number,
+  lower: number,
+  bend: -1 | 1 = 1,
+  softZone = 0.55,
+): { joint: Vec2; end: Vec2 } {
+  const dx = target.x - root.x;
+  const dy = target.y - root.y;
+  const distance = Math.hypot(dx, dy);
+  const maxReach = upper + lower - 0.04;
+  const softStart = maxReach - softZone;
+  if (softZone <= 0 || distance <= softStart) {
+    return solveLimb(root, target, upper, lower, bend);
+  }
+  const damped = softStart + softZone * (1 - Math.exp(-(distance - softStart) / softZone));
+  const scale = damped / Math.max(distance, 0.0001);
+  return solveLimb(root, { x: root.x + dx * scale, y: root.y + dy * scale }, upper, lower, bend);
+}

@@ -109,7 +109,8 @@ export function paintAstronaut(part: HumanoidPart, b: ArtBrush): void {
       shape('M-3.1 10.6 Q0 11.2 3.1 10.6 L2.6 14.5 L-2.6 14.5 Z', seal, false);
       line('M-3.1 10.6 Q0 11.2 3.1 10.6', INK, 0.52);
       if (!rear) {
-        line('M-2.0-0.6 Q0-1.6 2.0-0.2', reflection, 0.88);
+        line('M-2.0-0.6 Q0-1.6 2.0-0.2', reflection, 0.92);
+        line('M-3.6 0.0 C-2.8-2.4-0.6-3.2 1.6-2.8', b.skyRim, 0.70);
         shape('M-2.8 5.4 1.0 4.8 1.0 7.8-2.8 8.4 Z', accentOrange, false);
       }
       break;

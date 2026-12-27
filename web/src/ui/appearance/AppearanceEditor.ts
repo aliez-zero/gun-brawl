@@ -21,6 +21,8 @@ export function appearanceEditor(slot: HumanSlot, look: CharacterAppearance, nex
           <button data-preview-motion="shoot" aria-pressed="false">射击</button>
           <button data-preview-motion="reload" aria-pressed="false">换弹</button>
           <button data-preview-motion="hurt" aria-pressed="false">受击</button>
+          <button data-preview-motion="knockback" aria-pressed="false">击退</button>
+          <button data-preview-motion="victory" aria-pressed="false">胜利</button>
           <button data-preview-facing="true" aria-label="当前朝右，切换朝向">朝向 →</button>
           <button data-preview-slow="true" aria-pressed="false" aria-label="切换慢动作预览">0.35×</button>
           <select data-preview-weapon aria-label="预览武器">${PREVIEW_WEAPONS.map((id) => `<option value="${id}">${getWeapon(id).name}</option>`).join('')}</select>

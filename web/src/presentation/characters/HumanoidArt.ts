@@ -10,25 +10,29 @@ import type { FacialExpression, HeadExpressionVariant } from './SpringDynamics';
 
 export const HUMANOID_ATLAS = COWBOY_ATLAS;
 
-/** Extra atlas slots appended after HUMANOID_PARTS (indices 19..21) for live WebGL expressions. */
+/** Extra atlas slots appended after HUMANOID_PARTS (indices 19..23, still inside 5x5 grid) for live WebGL expressions. */
 export const HEAD_EXPRESSION_FRAMES: Readonly<Record<HeadExpressionVariant, number>> = {
   neutral: HUMANOID_PARTS.indexOf('head'),
   blink: HUMANOID_PARTS.length,
   combat: HUMANOID_PARTS.length + 1,
   hurt: HUMANOID_PARTS.length + 2,
+  reload: HUMANOID_PARTS.length + 3,
+  victory: HUMANOID_PARTS.length + 4,
 };
 
 const EXPRESSION_PRESETS: ReadonlyArray<{ frame: number; expression: FacialExpression }> = [
   { frame: HEAD_EXPRESSION_FRAMES.blink, expression: { blink: 1, focus: 0, hurt: 0, gazeY: 0 } },
   { frame: HEAD_EXPRESSION_FRAMES.combat, expression: { blink: 0, focus: 1, hurt: 0, gazeY: 0 } },
   { frame: HEAD_EXPRESSION_FRAMES.hurt, expression: { blink: 0.85, focus: 0.4, hurt: 1, gazeY: 0 } },
+  { frame: HEAD_EXPRESSION_FRAMES.reload, expression: { blink: 0, focus: 0.35, hurt: 0, gazeY: 0.72 } },
+  { frame: HEAD_EXPRESSION_FRAMES.victory, expression: { blink: 0, focus: 0, hurt: 0, gazeY: 0, victory: 1 } },
 ];
 
 const TOTAL_ATLAS_SLOTS = HUMANOID_PARTS.length + EXPRESSION_PRESETS.length;
 const previewWeapons = new Map<WeaponId, HTMLCanvasElement>();
 
 export function humanoidArtKey(look: CharacterAppearance): string {
-  return `humanoid-rig-v7-${look.style}-${look.outfit}-${look.hat}-${look.color}-${look.skin}`;
+  return `humanoid-rig-v8-${look.style}-${look.outfit}-${look.hat}-${look.color}-${look.skin}`;
 }
 
 /** Faces follow style, clothes follow outfit, and helmets remain interchangeable. */
@@ -76,12 +80,20 @@ export function createHumanoidAtlas(look: CharacterAppearance): HTMLCanvasElemen
   return canvas;
 }
 
-/** Editor, thumbnails and battle use identical shapes, joint transforms, and soft cloth ribbons. */
+/** Editor, thumbnails and battle use identical shapes, joint transforms, squash/stretch, and soft cloth ribbons. */
 export function paintHumanoid(ctx: CanvasRenderingContext2D, look: CharacterAppearance, pose: HumanoidPose, withGun = true, previewWeapon: WeaponId = 'pistol'): void {
+  const sx = pose.rootScale?.x ?? 1;
+  const sy = pose.rootScale?.y ?? 1;
+  const shakeX = pose.hitShakeX ?? 0;
+  ctx.save();
+  if (shakeX !== 0) ctx.translate(shakeX, 0);
+  if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
   for (const part of pose.parts) {
     if (part.part === 'previewGun' && !withGun) continue;
     if (paintHumanoidSkin(ctx, look, pose, part.part)) continue;
-    ctx.save(); ctx.translate(part.x, part.y); ctx.rotate(part.rotation); ctx.scale(1, part.scaleY);
+    const flex = part.part === 'boot' ? (pose.footFlex?.front ?? 0) : part.part === 'bootBack' ? (pose.footFlex?.rear ?? 0) : 0;
+    ctx.save(); ctx.translate(part.x, part.y); ctx.rotate(part.rotation); ctx.scale(1 + flex * 0.08, part.scaleY * (1 - flex * 0.04));
     paintHumanoidPart(ctx, look, part.part, previewWeapon, part.part === 'head' ? pose.expression : undefined); ctx.restore();
   }
+  ctx.restore();
 }

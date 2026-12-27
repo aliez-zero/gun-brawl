@@ -5,6 +5,8 @@ import type { ActorState, CharacterStyle } from '../src/game/core/types';
 import { HumanoidMotion, sampleHumanoid, type HumanoidPart, type HumanoidPose } from '../src/presentation/characters/HumanoidRig';
 import { SKIN_PROFILES, SKIN_ROWS, SPINE_SKIN, skinRibbonStrip, skinSpineStrip, skinSpineVertex, skinVertex } from '../src/presentation/characters/LimbSkin';
 import { ClothSimulation, ribbonSkinSpec } from '../src/presentation/characters/ClothDynamics';
+import { CharacterVfx, projectGroundShadow } from '../src/presentation/characters/CharacterVfx';
+import { solveSoftLimb } from '../src/presentation/characters/RigMath';
 import { HumanSecondaryDynamics, Spring1D, resolveHeadExpressionVariant, sampleFacialExpression } from '../src/presentation/characters/SpringDynamics';
 import { BattleSimulation } from './reference/core/BattleSimulation';
 
@@ -226,5 +228,122 @@ describe('human locomotion', () => {
     const verts = skinRibbonStrip(flowing.coatBack!, spec);
     expect(verts.length).toBe(SKIN_ROWS * 4);
     expect([...verts].every(Number.isFinite)).toBe(true);
+  });
+
+  it('cushions near-extension knee locks with Soft-IK while keeping exact bone lengths', () => {
+    const exact = solveSoftLimb({ x: 0, y: 0 }, { x: 0, y: 30.8 }, 16.5, 15.5, -1, 0.55);
+    expect(Math.hypot(exact.end.x, exact.end.y)).toBeCloseTo(30.8, 5);
+    const over = solveSoftLimb({ x: 0, y: 0 }, { x: 0, y: 34.0 }, 16.5, 15.5, -1, 0.55);
+    expect(Math.hypot(over.joint.x, over.joint.y)).toBeCloseTo(16.5, 5);
+    expect(Math.hypot(over.end.x - over.joint.x, over.end.y - over.joint.y)).toBeCloseTo(15.5, 5);
+    // Damped reach stays strictly below full lock (32.0) so knees keep organic micro-flex.
+    expect(Math.hypot(over.end.x, over.end.y)).toBeLessThan(31.99);
+    expect(Math.hypot(over.end.x, over.end.y)).toBeGreaterThan(31.5);
+  });
+
+  it('drives volume-preserving squash/stretch, 2.5D turn foreshortening, and knockback posture', () => {
+    const actor = actorFor('cowboy');
+    const motion = new HumanoidMotion();
+    motion.sample(actor, frameTime, Infinity, Infinity);
+    // Takeoff stretch (scaleY > 1, scaleX < 1, area ~= 1)
+    actor.groundedOn = null;
+    actor.verticalVelocity = -720;
+    actor.jumpsRemaining = 1;
+    let maxScaleY = 1;
+    for (let i = 0; i < 8; i++) {
+      const p = motion.sample(actor, frameTime, Infinity, Infinity);
+      maxScaleY = Math.max(maxScaleY, p.rootScale!.y);
+      expect(p.rootScale!.x * p.rootScale!.y).toBeCloseTo(1, 2);
+    }
+    expect(maxScaleY).toBeGreaterThan(1.04);
+
+    // Hard landing squash (scaleY < 1, scaleX > 1)
+    actor.verticalVelocity = 620;
+    motion.sample(actor, frameTime, Infinity, Infinity);
+    actor.groundedOn = 'floor';
+    actor.verticalVelocity = 0;
+    actor.jumpsRemaining = 2;
+    let minScaleY = 1;
+    for (let i = 0; i < 8; i++) {
+      const p = motion.sample(actor, frameTime, Infinity, Infinity);
+      minScaleY = Math.min(minScaleY, p.rootScale!.y);
+    }
+    expect(minScaleY).toBeLessThan(0.95);
+
+    // 2.5D turn-around narrows horizontal profile transiently then recovers
+    actor.facing = -1;
+    const turned = motion.sample(actor, frameTime, Infinity, Infinity);
+    expect(turned.rootScale!.x).toBeLessThan(0.92);
+    for (let i = 0; i < 40; i++) motion.sample(actor, frameTime, Infinity, Infinity);
+    const settled = motion.sample(actor, frameTime, Infinity, Infinity);
+    expect(settled.rootScale!.x).toBeCloseTo(1, 1);
+
+    // Horizontal knockback impulse tilts torso & braces stance without altering core state
+    actor.facing = 1;
+    actor.impulse.x = -720;
+    const before = structuredClone(actor);
+    let blasted = settled;
+    for (let i = 0; i < 16; i++) blasted = motion.sample(actor, frameTime, Infinity, Infinity);
+    expect(blasted.spine!.chestAngle).toBeGreaterThan(0.08);
+    expect(actor).toEqual(before);
+  });
+
+  it('differentiates archetype idle postures and resolves reload / victory expression variants', () => {
+    const cowboy = sampleHumanoid({
+      outfit: 'cowboy', time: 0, cycle: 0, run: 0, airborne: false, falling: false,
+      doubleJump: false, landing: 0, hurt: 0, reload: 0, recoil: 0, weaponId: 'pistol',
+    });
+    const ronin = sampleHumanoid({
+      outfit: 'ronin', time: 0, cycle: 0, run: 0, airborne: false, falling: false,
+      doubleJump: false, landing: 0, hurt: 0, reload: 0, recoil: 0, weaponId: 'pistol',
+    });
+    const knight = sampleHumanoid({
+      outfit: 'knight', time: 0, cycle: 0, run: 0, airborne: false, falling: false,
+      doubleJump: false, landing: 0, hurt: 0, reload: 0, recoil: 0, weaponId: 'pistol',
+    });
+    // Ronin takes a lower, wider martial stance; Knight stands prouder than Ronin.
+    expect(ronin.spine!.pelvis.y).toBeGreaterThan(cowboy.spine!.pelvis.y + 0.8);
+    expect(part(ronin, 'boot').x).toBeGreaterThan(part(cowboy, 'boot').x + 0.8);
+    expect(knight.spine!.chestAngle).toBeLessThan(ronin.spine!.chestAngle);
+    for (const pose of [cowboy, ronin, knight]) {
+      for (const name of boots) expect(Math.abs(soleY(part(pose, name)))).toBeLessThan(0.05);
+    }
+
+    expect(resolveHeadExpressionVariant(sampleFacialExpression({ time: 1.0, recoil: 0, hurt: 0, reload: 0.45, run: 0 }))).toBe('reload');
+    expect(resolveHeadExpressionVariant(sampleFacialExpression({ time: 1.0, recoil: 0, hurt: 0, reload: 0, run: 0, victory: 1 }))).toBe('victory');
+  });
+
+  it('projects ground shadows onto platforms below and steps/freezes CharacterVfx deterministically', () => {
+    const platforms = [
+      { id: 'upper', x: 100, y: 400, width: 200, height: 18, kind: 'one-way' as const },
+      { id: 'floor', x: 0, y: 620, width: 1280, height: 24, kind: 'solid' as const },
+    ];
+    const onUpper = projectGroundShadow(180, 400, platforms);
+    expect(onUpper).not.toBeNull();
+    expect(onUpper!.y).toBe(400);
+    expect(onUpper!.widthScale).toBeCloseTo(1, 4);
+
+    const airborne = projectGroundShadow(180, 290, platforms);
+    expect(airborne).not.toBeNull();
+    expect(airborne!.y).toBe(400);
+    expect(airborne!.widthScale).toBeLessThan(0.8);
+    expect(airborne!.alphaScale).toBeLessThan(0.8);
+
+    expect(projectGroundShadow(180, 900, platforms)).toBeNull();
+
+    const vfx = new CharacterVfx();
+    vfx.emitFootstep(200, 620, 1);
+    vfx.emitDoubleJump(200, 520);
+    vfx.emitShellCasing(210, 580, 1, 'm416');
+    vfx.emitMagazine(210, 584, 1, 'm416');
+    const spawned = vfx.count;
+    expect(spawned).toBeGreaterThanOrEqual(7);
+    vfx.step(0, platforms);
+    expect(vfx.count).toBe(spawned);
+    for (let i = 0; i < 60; i++) vfx.step(1 / 30, platforms);
+    expect(vfx.count).toBe(0);
+    vfx.emitLanding(200, 620, 1);
+    vfx.clear();
+    expect(vfx.count).toBe(0);
   });
 });

@@ -150,6 +150,7 @@ export function paintCowboyPart(ctx: Context, look: CharacterAppearance, part: C
       line('M-2.9 10.6 Q0 11.8 2.9 10.6', WARM_INK, 0.60);
       if (!rear) {
         line('M-2.0 1.0-1.3 4.8 M-1.5 6.8-1.7 9.4', piping, 0.50);
+        line('M-3.3 0.2 C-2.6-2.4-0.6-3.1 1.4-2.8', b.skyRim, 0.65);
         line('M-1.8 12.1 Q0 12.8 1.8 12.0', '#f0d8b2', 0.44);
       }
       break;

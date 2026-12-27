@@ -6,10 +6,10 @@ import { INK, WARM_INK, type ArtBrush } from './ArtBrush';
  * (thigh 16.5, shin 15.5, upperArm 14.5, forearm 13.5, sole y = +5).
  */
 export function paintOperative(part: HumanoidPart, b: ArtBrush): void {
-  const { shape, limb, glaze, line, ellipse, box, gradient, cylinder, cloth, light, dark, deep, skin, skinLight, skinDark, skinDeep, rubber, rubberLit, rubberDark } = b;
+  const { shape, limb, glaze, line, ellipse, box, gradient, cylinder, cloth, light, dark, deep, skyRim, skin, skinLight, skinDark, skinDeep, rubber, rubberLit, rubberDark } = b;
   const rear = part.endsWith('Back');
-  const armor = cylinder('#7c9a90', '#415f5a', '#1f323c', '#5b7a72', -9, -21, 10, 4);
-  const armorBack = cylinder('#547068', '#314948', '#192932', '#3d5855', -12, -21, -2, 2);
+  const armor = cylinder('#89aba0', '#486a64', '#213640', '#70988e', -9, -21, 10, 4);
+  const armorBack = cylinder('#608078', '#365250', '#1a2c36', '#567874', -12, -21, -2, 2);
   const slate = rear ? rubberDark : rubber;
   const marker = '#a6f5d8';
   const buckle = '#a6bab8';
@@ -20,6 +20,7 @@ export function paintOperative(part: HumanoidPart, b: ArtBrush): void {
       shape(pack, armorBack, INK, 0.68);
       glaze(pack, 'ripstop', 0.30, 0.2);
       shape('M-12.0-14.8-8.2-16.0-8.0-3.0-10.4-1.8-12.2-5.0 Z', '#4f736b', false);
+      line('M-11.8-18.0 C-12.4-12.4-12.4-6.4-11.2-2.4', skyRim, 0.78);
       line('M-10.6-14.6-10.4-7.0 M-8.8-20.4-7.6-26.4', '#8ab2a4', 0.72);
       ellipse(-7.6, -26.6, 0.65, 0.65, marker);
       break;
@@ -108,7 +109,10 @@ export function paintOperative(part: HumanoidPart, b: ArtBrush): void {
         : cylinder(light, cloth, dark, cloth, -4, 0, 4, 14);
       limb(fill, edges, sleeve, INK, 0.68);
       shape('M-3.6 0.2 C-1.4-2.4 1.6-2.2 3.7 0.8 L3.0 5.6 L-3.2 6.2 Z', rear ? '#35514d' : cylinder('#7aa092', '#4e7269', '#294242', '#5d8177', -3, -1, 3, 6), INK, 0.58);
-      if (!rear) line('M-2.0 1.4 0.8 0.4 2.2 1.4', marker, 0.82);
+      if (!rear) {
+        line('M-2.0 1.4 0.8 0.4 2.2 1.4', marker, 0.82);
+        line('M-3.3-0.4 C-2.6-2.2-0.4-2.8 1.6-2.2', skyRim, 0.72);
+      }
       break;
     }
     case 'fore': case 'foreBack': {

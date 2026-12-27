@@ -32,6 +32,8 @@ interface WeaponPoseInput {
   hurt: number;
   reload: number;
   recoil: number;
+  knockback?: number;
+  victory?: number;
 }
 
 /**
@@ -150,10 +152,12 @@ export function solveHumanoidWeapon(input: WeaponPoseInput) {
     rotation: -recoil * 0.025 - reloadWave * 0.4,
     alpha: 1,
   };
+  const victory = clamp01(input.victory ?? 0);
+  const knockback = input.knockback ?? 0;
   const carryTilt = running * carry.runningTilt + airWeight * (0.08 + 0.09 * fallWeight)
-    + landing * 0.10 + turn * 0.12;
+    + landing * 0.10 + turn * 0.12 - knockback * 0.06 * airWeight;
   const rotation = baseline.rotation + carryTilt * (1 - recoil) - choreo.cantBonus
-    - takeoff * 0.11 - hurt * 0.12;
+    - takeoff * 0.11 - hurt * 0.12 - victory * 0.36;
   const artMuzzle = weaponArtMuzzleOffset(weaponId);
   const restGripY = UNIFIED_MUZZLE.y - artMuzzle.y;
   const baseYOffset = baseline.y - CHARACTER_GRIP.y;
@@ -163,7 +167,7 @@ export function solveHumanoidWeapon(input: WeaponPoseInput) {
     y: restGripY + baseYOffset + (waist.y + HUMAN_HIP_HEIGHT) * 0.78
       + Math.cos(step * 2 - 0.3) * running * 0.8 + Math.sin(time * 2.55) * 0.35
       - takeoff * 1.9 + airWeight * fallWeight * 1.8 + landing * 1.8 + turn * 1.5 + hurt * 2.0
-      - choreo.seatBump * 1.6,
+      - choreo.seatBump * 1.6 - victory * 3.8,
   };
   const scale = weaponDisplayScale(weaponId) * 3;
   const gripOffset = attachment && rotate({

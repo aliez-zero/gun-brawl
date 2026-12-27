@@ -121,6 +121,7 @@ export function paintRonin(part: HumanoidPart, b: ArtBrush): void {
       limb(fill, edges, sleeve, INK, 0.68);
       shape('M-3.8 10.8 Q0 11.8 3.8 10.8 L2.5 14.5 L-2.5 14.5 Z', rear ? deep : dark, false);
       line('M-3.2 11.6 Q0 12.3 3.2 11.6', bindingMid, 0.72);
+      if (!rear) line('M-3.5 0.0 C-2.8-2.4-0.6-3.1 1.6-2.8', b.skyRim, 0.65);
       break;
     }
     case 'fore': case 'foreBack': {

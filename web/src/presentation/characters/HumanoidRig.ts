@@ -2,14 +2,15 @@ import type { ActorState, CharacterAppearance, CharacterStyle, Vec2, WeaponId } 
 import { CHARACTER_GRIP, weaponPose } from '../CharacterMotion';
 import type { CharacterPose } from '../CharacterMotion';
 import { weaponArtMuzzleOffset } from '../WeaponArt';
-import { clamp01, offset, solveLimb } from './RigMath';
+import { clamp01, offset, solveSoftLimb } from './RigMath';
 import { SKIN_PROFILES, SPINE_SKIN, type LimbChains, type SkinProfile, type SpineChain } from './LimbSkin';
 import { ClothSimulation, ribbonSkinSpec, staticRibbonChain, type RibbonChains, type RibbonPart } from './ClothDynamics';
-import { LocomotionBlend, sampleLocomotion } from './HumanoidLocomotion';
+import { LocomotionBlend, sampleLocomotion, type LocomotionEvents } from './HumanoidLocomotion';
 import { solveHumanoidWeapon, type WeaponMount } from './HumanoidWeaponPose';
 import { sampleFacialExpression, type FacialExpression, type SecondaryDynamicsSnapshot } from './SpringDynamics';
 import { HUMAN_BONES } from './HumanAnatomy';
 export { humanoidSupportGrip, type WeaponMount } from './HumanoidWeaponPose';
+export type { LocomotionEvents } from './HumanoidLocomotion';
 
 export const HUMANOID_PARTS = [
   'coatBack', 'thighBack', 'shinBack', 'bootBack', 'thigh', 'shin', 'boot',
@@ -43,8 +44,12 @@ export interface HumanoidPose {
   skinProfile?: SkinProfile;
   /** Forefoot push-off bend [0..1] for front and rear boots. */
   footFlex?: { front: number; rear: number };
-  /** Live micro-expression (blink, focus squint, hurt wince, reload gaze). */
+  /** Live micro-expression (blink, focus squint, hurt wince, reload gaze, victory grin). */
   expression?: FacialExpression;
+  /** Volume-preserving root squash/stretch & 2.5D turn foreshortening around planted feet. */
+  rootScale?: Vec2;
+  /** Fighting-game hit-vibrate offset in logical pixels. */
+  hitShakeX?: number;
 }
 
 export interface HumanoidMotionInput {
@@ -66,10 +71,14 @@ export interface HumanoidMotionInput {
   tuckWeight?: number;
   takeoff?: number;
   turn?: number;
+  knockback?: number;
+  skidBrace?: number;
+  victory?: number;
   dynamics?: SecondaryDynamicsSnapshot;
+  events?: LocomotionEvents;
   /** Optional externally stepped cloth simulation (used by HumanoidMotion & studio preview). */
   cloth?: ClothSimulation;
-  clothStep?: { dt: number; facing: -1 | 1; moveVelocity: number; verticalVelocity: number };
+  clothStep?: { dt: number; facing: -1 | 1; moveVelocity: number; verticalVelocity: number; impulseX?: number };
 }
 
 /** Layered poses are evaluated continuously; firing and reloading do not replace the legs. */
@@ -81,7 +90,13 @@ export function sampleHumanoid(input: HumanoidMotionInput): HumanoidPose {
   const tuckWeight = input.tuckWeight ?? Number(doubleJump);
   const takeoff = input.takeoff ?? 0;
   const turn = input.turn ?? 0;
-  const motion = { outfit, time, cycle, run, airWeight, fallWeight, tuckWeight, takeoff, landing, turn, hurt, recoil, reload, dynamics: input.dynamics };
+  const knockback = input.knockback ?? 0;
+  const skidBrace = input.skidBrace ?? 0;
+  const victory = input.victory ?? 0;
+  const motion = {
+    outfit, time, cycle, run, airWeight, fallWeight, tuckWeight, takeoff, landing, turn,
+    knockback, skidBrace, victory, hurt, recoil, reload, dynamics: input.dynamics,
+  };
   const {
     waist, pelvisLean, chestLean, breath, shoulderTwist, sway, scarfSway, hatBob, headTilt,
     front: frontFoot, rear: rearFoot,
@@ -121,8 +136,8 @@ export function sampleHumanoid(input: HumanoidMotionInput): HumanoidPose {
     const back = side < 0;
     const foot = back ? rearFoot : frontFoot;
     const hip = pelvisPoint({ x: side * 2.5, y: 0 });
-    // Both knees bend forwards. Mirroring the actor must not reverse one knee.
-    const limb = solveLimb(hip, foot.ankle, HUMANOID_BONES.thigh, HUMANOID_BONES.shin, -1);
+    // Soft-IK cushions knee lock near hyperextension while keeping exact bone lengths and forward bend.
+    const limb = solveSoftLimb(hip, foot.ankle, HUMANOID_BONES.thigh, HUMANOID_BONES.shin, -1, 0.55);
     limbs[back ? 'legBack' : 'leg'] = { root: hip, joint: limb.joint, end: limb.end, upper: HUMANOID_BONES.thigh, lower: HUMANOID_BONES.shin };
     const z = back ? 1.90 : 2.02;
     segment(back ? 'thighBack' : 'thigh', hip, limb.joint, HUMANOID_BONES.thigh, z);
@@ -178,6 +193,7 @@ export function sampleHumanoid(input: HumanoidMotionInput): HumanoidPose {
       facing: input.clothStep.facing,
       moveVelocity: input.clothStep.moveVelocity,
       verticalVelocity: input.clothStep.verticalVelocity,
+      impulseX: input.clothStep.impulseX,
       turn,
       hurt,
       recoil,
@@ -203,7 +219,9 @@ export function sampleHumanoid(input: HumanoidMotionInput): HumanoidPose {
     ribbons,
     skinProfile: SKIN_PROFILES[outfit],
     footFlex: { front: frontFoot.toeFlex, rear: rearFoot.toeFlex },
-    expression: sampleFacialExpression({ time, recoil, hurt, reload, run }),
+    expression: sampleFacialExpression({ time, recoil, hurt, reload, run, victory }),
+    rootScale: input.dynamics ? { x: input.dynamics.scaleX, y: input.dynamics.scaleY } : { x: 1, y: 1 },
+    hitShakeX: input.dynamics?.hitShakeX ?? 0,
   };
 }
 
@@ -220,8 +238,10 @@ export function previewHumanoidPose(pose: CharacterPose = {}, look?: CharacterAp
 export class HumanoidMotion {
   private readonly locomotion = new LocomotionBlend();
   private readonly cloth = new ClothSimulation();
+  /** One-frame biomechanical events emitted during the most recent non-zero step. */
+  lastEvents: LocomotionEvents = {};
 
-  sample(actor: Readonly<ActorState>, delta: number, hurtAge: number, landingAge: number): HumanoidPose {
+  sample(actor: Readonly<ActorState>, delta: number, hurtAge: number, landingAge: number, victory = 0): HumanoidPose {
     const airborne = actor.groundedOn === null;
     const verticalVelocity = actor.verticalVelocity + actor.impulse.y;
     const outfit = actor.config.appearance?.outfit ?? 'cowboy';
@@ -232,25 +252,42 @@ export class HumanoidMotion {
     const recoil = actor.fireCooldown > 0 && sinceShot >= 0 ? clamp01(1 - sinceShot / 0.11) : 0;
     const weights = this.locomotion.advance({
       delta, grounded: !airborne, verticalVelocity, moveVelocity: actor.moveVelocity,
+      impulseX: actor.impulse.x, impulseY: actor.impulse.y,
       jumpsRemaining: actor.jumpsRemaining, facing: actor.facing, outfit, recoil, hurt,
       dropping: actor.dropPlatform !== null, landingAge,
     });
+    this.lastEvents = delta > 0 ? (weights.events ?? {}) : {};
     return sampleHumanoid({
       outfit,
       ...weights, airborne, falling: verticalVelocity > 0, doubleJump: actor.jumpsRemaining === 0,
       hurt,
+      victory,
       reload: actor.reloadRemaining > 0 ? clamp01(1 - actor.reloadRemaining / duration) : 0,
       recoil,
       weaponId: actor.weapon.definition.id,
       weapon: { x: CHARACTER_GRIP.x + pose.x, y: CHARACTER_GRIP.y + pose.y, rotation: pose.rotation * actor.facing, alpha: pose.alpha },
       cloth: this.cloth,
-      clothStep: { dt: Math.max(0, Math.min(delta, 0.1)), facing: actor.facing, moveVelocity: actor.moveVelocity, verticalVelocity },
+      clothStep: {
+        dt: Math.max(0, Math.min(delta, 0.1)),
+        facing: actor.facing,
+        moveVelocity: actor.moveVelocity,
+        verticalVelocity,
+        impulseX: actor.impulse.x,
+      },
     });
   }
 }
 
 export function worldWeaponMount(pose: HumanoidPose, feet: Vec2, facing: -1 | 1, scale = 1): WeaponMount {
-  return { x: feet.x + facing * pose.weapon.x * scale, y: feet.y + pose.weapon.y * scale, rotation: pose.weapon.rotation * facing, alpha: pose.weapon.alpha };
+  const sx = pose.rootScale?.x ?? 1;
+  const sy = pose.rootScale?.y ?? 1;
+  const shakeX = (pose.hitShakeX ?? 0) * scale;
+  return {
+    x: feet.x + shakeX + facing * pose.weapon.x * scale * sx,
+    y: feet.y + pose.weapon.y * scale * sy,
+    rotation: pose.weapon.rotation * facing,
+    alpha: pose.weapon.alpha,
+  };
 }
 
 /** Cosmetic flash follows the rendered stock/arms; projectile collision stays in the core. */

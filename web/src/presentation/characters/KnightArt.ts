@@ -118,7 +118,8 @@ export function paintKnight(part: HumanoidPart, b: ArtBrush): void {
       const rerebrace = 'M-3.5 5.6 L0.2 6.6 L3.3 5.6 L2.8 11.0 L0.8 12.6 L-2.8 11.8 Z';
       shape(rerebrace, plate, INK, 0.58);
       if (!rear) {
-        line('M-2.8-0.6 Q0.2-2.4 2.6-0.6', steelEdge, 0.88);
+        line('M-2.8-0.6 Q0.2-2.4 2.6-0.6', steelEdge, 0.92);
+        line('M-4.0 0.4 C-3.2-2.0-1.2-3.2 1.2-3.0', b.skyRim, 0.70);
         line('M-3.2 3.4-0.2 4.4 3.2 3.2', goldLit, 0.78);
       }
       break;

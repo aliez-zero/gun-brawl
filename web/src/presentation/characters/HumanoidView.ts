@@ -61,7 +61,12 @@ export class HumanoidView {
   }
 
   draw(x: number, y: number, facing: -1 | 1, scale: number, pose: HumanoidPose, alpha: number, withGun = false, hurt = false): WeaponMount {
+    const sx = pose.rootScale?.x ?? 1;
+    const sy = pose.rootScale?.y ?? 1;
+    const baseX = x + (pose.hitShakeX ?? 0) * scale;
     for (const bone of pose.parts) {
+      const isRearLimb = bone.part.endsWith('Back') && bone.part !== 'coatBack';
+      const tint = hurt ? 0xffc9b2 : isRearLimb ? 0xe5edf6 : 0xffffff;
       const mesh = this.meshes.get(bone.part);
       if (mesh) {
         if (bone.part === 'torso' && pose.spine) {
@@ -77,8 +82,8 @@ export class HumanoidView {
           }
         }
         mesh.dirty = false;
-        mesh.colors.fill(hurt ? 0xffc9b2 : 0xffffff);
-        mesh.setPosition(x, y).setScale(scale * facing, scale).setDepth(bone.depth).setAlpha(alpha).setVisible(true);
+        mesh.colors.fill(tint);
+        mesh.setPosition(baseX, y).setScale(scale * facing * sx, scale * sy).setDepth(bone.depth).setAlpha(alpha).setVisible(true);
         continue;
       }
       const image = this.images.get(bone.part)!;
@@ -86,11 +91,14 @@ export class HumanoidView {
         const variant = hurt ? 'hurt' : resolveHeadExpressionVariant(pose.expression);
         image.setFrame(HEAD_EXPRESSION_FRAMES[variant]);
       }
+      const flex = bone.part === 'boot' ? (pose.footFlex?.front ?? 0) : bone.part === 'bootBack' ? (pose.footFlex?.rear ?? 0) : 0;
+      const bootScaleX = 1 + flex * 0.08;
+      const bootScaleY = 1 - flex * 0.04;
       image
-        .setPosition(x + bone.x * facing * scale, y + bone.y * scale)
-        .setScale(scale / HUMANOID_ATLAS.sample, scale * bone.scaleY / HUMANOID_ATLAS.sample)
+        .setPosition(baseX + bone.x * facing * scale * sx, y + bone.y * scale * sy)
+        .setScale(scale * sx * bootScaleX / HUMANOID_ATLAS.sample, scale * bone.scaleY * sy * bootScaleY / HUMANOID_ATLAS.sample)
         .setFlipX(facing < 0).setRotation(bone.rotation * facing).setDepth(bone.depth)
-        .setAlpha(alpha).setTint(hurt ? 0xffc9b2 : 0xffffff)
+        .setAlpha(alpha).setTint(tint)
         .setVisible(bone.part !== 'previewGun' || withGun);
     }
     return worldWeaponMount(pose, { x, y }, facing, scale);

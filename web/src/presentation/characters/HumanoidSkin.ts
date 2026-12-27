@@ -17,7 +17,7 @@ const MAX_STRIP_TEXTURES = 96;
 const textures = new Map<string, HTMLCanvasElement>();
 
 function texture(look: CharacterAppearance, part: HumanoidPart, bounds: StripBounds): HTMLCanvasElement {
-  const key = `v6-${look.outfit}-${look.color}-${look.skin}-${part}`;
+  const key = `v8-${look.outfit}-${look.color}-${look.skin}-${part}`;
   const cached = textures.get(key);
   if (cached) {
     textures.delete(key);

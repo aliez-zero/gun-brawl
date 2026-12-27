@@ -1,6 +1,6 @@
 # 角色动画与蒙皮制作流程 · 全五角色通用管线
 
-更新于 2026-11-29（接续 T10-R5 与 T10-R6）。当前全五角色采用**黄金 5.5 头身原生 1:1 英雄骨架 + 体积保持球面 PSD 蒙皮 + 双段脊柱躯干 + 2D Verlet 多节点柔体布料 + WebGL/Canvas 双端实时微表情**管线。
+更新于 2026-12-26（升级至 `humanoid-rig-v8`）。当前全五角色采用**黄金 5.5 头身原生 1:1 英雄骨架 + Soft-IK 抗膝盖弹跳 + 体积保持球面 PSD 蒙皮 + 双段脊柱躯干 + 体积守恒挤压拉伸 / 2.5D 转身透视缩窄 + 击退惯性姿态 + 2D Verlet 多节点柔体布料 + WebGL/Canvas 双端 6 态实时微表情 + 平台落地投影与动作耦合微特效**管线。
 
 ## 路线和实际变化
 
@@ -23,8 +23,10 @@
 
 | 文件 | 责任 / 修改方式 |
 | --- | --- |
-| `src/presentation/characters/SpringDynamics.ts` | 闭式解析 `Spring1D`、6 通道 `HumanSecondaryDynamics`（分服装布料/盔甲阻尼）与 `sampleFacialExpression` |
-| `src/presentation/characters/HumanoidLocomotion.ts` | 生物力学步态与状态混合：双段脊柱倾角、呼吸起伏、前庭头部稳定、零滑动脚掌滚转与落地压缩 |
+| `src/presentation/characters/RigMath.ts` | 双骨 IK（`solveLimb`）与 Spine/Maya 风格 Soft-IK 抗锁死缓冲（`solveSoftLimb`，保持骨长精确不变） |
+| `src/presentation/characters/SpringDynamics.ts` | 闭式解析 `Spring1D`、多通道 `HumanSecondaryDynamics`（加速前倾、胸廓后坐、头部稳定、布料/领巾、体积守恒挤压拉伸 `scaleX/scaleY`、2.5D 转身缩窄、击退惯性、受击微震）与 6 态表情映射（`neutral/blink/combat/hurt/reload/victory`） |
+| `src/presentation/characters/HumanoidLocomotion.ts` | 生物力学步态与五原型个性体态（牛仔/浪客/特工/游侠/守卫独立重心与站距）、击退滑行支撑与空中后仰、落地压缩、单帧步态事件（足音落脚/起跳/二段跳/落地/急停滑行） |
+| `src/presentation/characters/CharacterVfx.ts` | 确定性动作耦合微特效与平台射线落地投影（`projectGroundShadow`、脚底扬尘、起跳/落地尘雾、二段跳气环、急停/击退滑行火花、弹壳抛壳、换弹抛弃弹匣实体），支持 `dt === 0` 精确冻结，不增加额外 Phaser 场景子对象 |
 | `src/presentation/characters/HumanoidWeaponPose.ts` | 胸/肩高度持枪、双臂可达圆交集求解、自然放松副手摆臂与四段式换弹编排 |
 | `src/presentation/characters/HumanoidRig.ts` | 统一求解固定骨长 IK、双段脊柱、全五服装 `limbs` / `spine` / `skinProfile` / `footFlex` / `expression` |
 | `src/presentation/characters/LimbSkin.ts` | 体积保持双角 PSD 蒙皮（`skinVertex` / `skinStrip`）、双段脊柱蒙皮（`skinSpineVertex` / `skinSpineStrip`）、10 行裁片与 5 套材质 `SKIN_PROFILES` |

@@ -329,14 +329,19 @@ export function paintCharacterHead(
     shape('M-6.8-5.8 C-8.6-2.8-8.0 0.8-6.0 2.4 L-4.8 0.4-5.4-4.2 Z', profile.hairDark, false);
   }
 
-  // Cranium & jaw fill with warm key -> cool jaw shadow
+  // Cranium & jaw fill with warm key -> painterly SSS warmth -> cool jaw shadow
   const faceFill = ctx.createLinearGradient(-5, -14, 8, 4);
   faceFill.addColorStop(0, skinLight);
-  faceFill.addColorStop(0.46, skin);
-  faceFill.addColorStop(0.84, skinWarm);
+  faceFill.addColorStop(0.42, skin);
+  faceFill.addColorStop(0.76, skinWarm);
   faceFill.addColorStop(1, skinDark);
   shape(profile.cranium, faceFill, WARM_INK, 0.68);
 
+  // Subtle painterly subsurface scattering band along the jaw shadow terminator
+  ctx.save();
+  ctx.globalAlpha = 0.16;
+  shape(profile.jawShadow, '#d96452', false);
+  ctx.restore();
   shape(profile.jawShadow, skinDark, false);
   shape(profile.foreheadLit, skinLight, false);
 
@@ -361,9 +366,10 @@ export function paintCharacterHead(
   shape(profile.noseShadow, skinDark, false);
   ellipse(profile.nostril[0], profile.nostril[1], profile.nostril[2], profile.nostril[3], skinDeep);
 
-  // Hair front crown & texture
+  // Hair front crown, texture & cool Fresnel back-rim for dark-arena readability
   shape(profile.hairFront, hair, WARM_INK, 0.66);
-  line(profile.hairHighlight, profile.hairLit, 0.68);
+  line(profile.hairHighlight, profile.hairLit, 0.72);
+  line('M-6.6-8.4 C-6.8-11.6-4.6-14.2-1.4-14.8', 'rgba(212,238,255,0.34)', 0.56);
   if (look.style === 'operative') {
     shape('M-6.8-6.6 C-6.4-8.2-5.4-9.2-4.4-9.2 L-4.8-5.4-6.4-4.6 Z', 'rgba(18,24,34,0.34)', false);
   }
@@ -409,29 +415,42 @@ export function paintCharacterHead(
     ctx.stroke();
   }
 
-  // Character-distinct lips, facial hair & marks
+  // Character-distinct lips, facial hair & marks (supports neutral, hurt wince & victory grin)
   const mouthColor = shadeColor(look.skin, -0.44, false);
   const lipUpper = shadeColor(look.skin, -0.34, false);
   const lipLower = shadeColor(look.skin, -0.18, false);
+  const smiling = (expression.victory ?? 0) > 0.4;
 
   if (look.style === 'cowboy') {
     // Sandy-brown rugged western goatee & stubble framing square chin
     const beard = gradient('#a67546', '#734d30', '#3d271a', -4, -1, 11, 6);
     shape('M-4.2-1.2 C-3.2 0.4-1.4 1.0 0.6 0.6 C2.4-0.1 4.3-0.2 7.0 0.2 L6.6 2.1 C5.4 3.6 3.3 4.2 1.1 4.0 C-1.5 3.7-3.6 2.4-4.6 0.3 Z', beard, false);
     shape('M1.1 0.7 C2.7 0.2 4.6 0.3 5.7 0.8 L5.0 1.9 C3.6 2.3 2.1 2.2 1.2 1.7 Z', skinWarm, false);
-    line(expression.hurt > 0.3 ? 'M1.6 1.4 Q3.4 0.7 5.1 1.5' : 'M1.5 1.1 Q3.4 0.8 5.2 0.9', '#382218', 0.60);
+    if (smiling) {
+      shape('M1.5 0.9 Q3.4 1.7 5.4 0.5 Q3.6 2.2 1.5 0.9 Z', '#fbf5ea', false);
+      line('M1.5 0.9 Q3.5 1.8 5.4 0.5', '#382218', 0.56);
+    } else {
+      line(expression.hurt > 0.3 ? 'M1.6 1.4 Q3.4 0.7 5.1 1.5' : 'M1.5 1.1 Q3.4 0.8 5.2 0.9', '#382218', 0.60);
+    }
   } else if (look.style === 'knight') {
     // Deep espresso Mediterranean full royal beard & sweeping mustache
     const beard = gradient('#59382d', '#38221f', '#1a1016', -5, -1, 12, 6);
     shape('M-5.0-1.4 C-3.6-0.1-1.2 0.3 1.2 0.0 C3.4-0.5 5.2-0.4 7.5 0.1 L7.0 2.6 C5.6 4.3 3.4 4.9 1.0 4.7 C-1.8 4.3-4.2 2.8-5.3 0.6 Z', beard, false);
     shape('M0.6 0.9 C2.0 0.0 4.1 0.0 6.0 0.8 C4.9 1.3 3.3 1.2 1.8 1.4 Z', '#4d3027', false);
     line('M0.8 0.8 C2.4 0.3 4.1 0.3 5.7 0.8', '#8c614b', 0.50);
-    line(expression.hurt > 0.3 ? 'M1.8 1.9 Q3.4 1.3 4.9 2.0' : 'M1.8 1.7 Q3.4 1.5 5.0 1.6', '#1c1016', 0.58);
+    if (smiling) {
+      line('M1.7 1.5 Q3.5 2.4 5.2 1.3', '#f5ecdf', 0.62);
+    } else {
+      line(expression.hurt > 0.3 ? 'M1.8 1.9 Q3.4 1.3 4.9 2.0' : 'M1.8 1.7 Q3.4 1.5 5.0 1.6', '#1c1016', 0.58);
+    }
   } else if (look.style === 'operative') {
     // Full sculpted lips with distinct upper bow & subtle lower lip highlight
     if (expression.hurt > 0.3) {
       shape('M1.3 1.0 C2.5 0.4 4.2 0.5 5.4 1.2 C4.3 1.9 2.5 1.9 1.3 1.0 Z', lipUpper, false);
       line('M1.5 1.2 Q3.3 0.7 5.2 1.3', '#1c1418', 0.62);
+    } else if (smiling) {
+      shape('M1.3 0.7 Q3.5 1.9 5.7 0.4 Q3.6 2.3 1.3 0.7 Z', '#f6f2eb', false);
+      line('M1.3 0.7 Q3.5 1.8 5.7 0.4', '#1e1518', 0.58);
     } else {
       shape('M1.2 0.7 C2.2 0.1 3.2 0.2 3.9 0.4 C4.6 0.2 5.3 0.3 5.8 0.7 C4.7 1.1 2.5 1.2 1.2 0.7 Z', lipUpper, false);
       shape('M1.4 1.0 C2.7 1.2 4.5 1.1 5.6 0.9 C5.0 2.0 2.6 2.2 1.4 1.0 Z', lipLower, false);
@@ -444,6 +463,9 @@ export function paintCharacterHead(
     const roseLower = '#db7e7d';
     if (expression.hurt > 0.3) {
       line('M1.4 1.0 Q3.2 0.3 4.9 1.1', roseUpper, 0.76);
+    } else if (smiling) {
+      shape('M1.3 0.3 Q3.4 1.7 5.5 0.0 Q3.6 2.1 1.3 0.3 Z', '#fff6f0', false);
+      line('M1.3 0.3 Q3.4 1.6 5.5 0.0', roseUpper, 0.56);
     } else {
       shape('M1.3 0.4 C2.3-0.1 3.3 0.0 3.9 0.1 C4.5-0.1 5.1 0.0 5.5 0.3 C4.5 0.7 2.4 0.8 1.3 0.4 Z', roseUpper, false);
       shape('M1.6 0.6 C2.7 1.0 4.3 1.0 5.3 0.5 C4.7 1.5 2.6 1.6 1.6 0.6 Z', roseLower, false);
@@ -453,7 +475,11 @@ export function paintCharacterHead(
     ellipse(-5.9, -2.0, 0.56, 0.56, '#f7dd9c', WARM_INK, 0.38);
   } else {
     // Ronin: crisp composed sword-master mouth & refined cheek blade scar
-    const mouth = expression.hurt > 0.3 ? 'M1.2 1.4 Q3.2 0.6 5.0 1.4' : 'M1.4 0.9 Q3.2 0.8 5.0 0.65';
+    const mouth = expression.hurt > 0.3
+      ? 'M1.2 1.4 Q3.2 0.6 5.0 1.4'
+      : smiling
+        ? 'M1.4 0.8 Q3.4 1.6 5.2 0.4'
+        : 'M1.4 0.9 Q3.2 0.8 5.0 0.65';
     line(mouth, mouthColor, 0.64);
     line('M4.3-3.5 3.6-0.8', '#ba6d62', 0.56);
     line('M3.8-2.2 4.6-2.0', '#e3aba0', 0.38);
